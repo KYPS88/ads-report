@@ -172,6 +172,17 @@
     padding: 8px; cursor: pointer;
   }
 
+  /* ---- date range picker ---- */
+  .range-picker { position: relative; display: inline-flex; min-width: 0; }
+  .range-menu { min-width: 232px; }
+  .range-dates { display: flex; gap: 8px; }
+  .range-dates input {
+    font: inherit; font-size: 13px; color: var(--ink);
+    background: var(--page); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 8px; flex: 1 1 0; min-width: 0;
+  }
+  .range-dates input:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+
   /* ---- connect panel ---- */
   .conn-card { border-style: dashed; }
   .conn-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
@@ -391,10 +402,17 @@
 
   <div class="filters">
     <span class="lbl" id="rangeLbl">ช่วงเวลา</span>
-    <span role="group" aria-labelledby="rangeLbl" style="display:contents">
-      <button class="range-btn" id="btn-r7"  data-days="7">7 วัน</button>
-      <button class="range-btn" id="btn-r30" data-days="30">30 วัน</button>
-      <button class="range-btn" id="btn-r90" data-days="90">90 วัน</button>
+    <span class="range-picker" id="rangePicker">
+      <button class="acct-btn" id="rangeBtn" aria-expanded="false" aria-haspopup="true" aria-labelledby="rangeLbl rangeBtn">📅 ช่วงเวลา</button>
+      <div class="acct-menu range-menu" id="rangeMenu" hidden>
+        <div class="acct-quick-list" id="rangePresets"></div>
+        <div class="acct-sep">🗓 เลือกช่วงวันที่เอง</div>
+        <div class="range-dates">
+          <input type="date" id="rangeFrom" aria-label="ตั้งแต่วันที่">
+          <input type="date" id="rangeTo" aria-label="ถึงวันที่">
+        </div>
+        <button class="acct-ok" id="rangeOk" type="button">ตกลง</button>
+      </div>
     </span>
     <span class="acct-picker" id="acctPicker" hidden>
       <button class="acct-btn" id="acctBtn" aria-expanded="false" aria-haspopup="true">🗂 บัญชี</button>
@@ -562,7 +580,64 @@ const PURCHASE_ACTION_TYPES = [
 let DATA = null;        /* { daily, contentDaily, source } — ชุดข้อมูลที่กำลังแสดง */
 let ACCOUNTS = null;    /* Map: id -> { id, name, data } เมื่อมีข้อมูลหลายบัญชี */
 let selectedIds = null; /* array ของ id ที่เลือกอยู่ — หลายอันได้ ยอดจะถูกรวมกัน */
-let rangeDays = 30;
+/* ช่วงเวลาที่เลือก: preset ("today", "d30", "this_month", ...) หรือกำหนดเอง */
+let range = { kind: "days", days: 30 };
+
+const RANGE_PRESETS = [
+  ["today",           "วันนี้"],
+  ["yesterday",       "เมื่อวาน"],
+  ["today_yesterday", "วันนี้และเมื่อวาน"],
+  ["d7",              "7 วันที่ผ่านมา"],
+  ["d14",             "14 วันที่ผ่านมา"],
+  ["d30",             "30 วันที่ผ่านมา"],
+  ["d90",             "90 วันที่ผ่านมา"],
+  ["this_month",      "เดือนนี้"],
+  ["last_month",      "เดือนที่แล้ว"],
+];
+
+function rangeKey() { return range.kind === "days" ? "d" + range.days : range.kind; }
+
+function rangeFromKey(key) {
+  if (/^d\d+$/.test(key)) return { kind: "days", days: Number(key.slice(1)) };
+  return { kind: key };
+}
+
+function dayOnly(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function shiftDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function parseInputDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+function toInputDate(d) {
+  const p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+/* [วันแรก, วันสุดท้าย] ของช่วงที่เลือก (เที่ยงคืนตามเวลาเครื่อง) */
+function rangeBounds() {
+  const t = dayOnly(new Date());
+  switch (range.kind) {
+    case "today":           return [t, t];
+    case "yesterday":       { const y = shiftDays(t, -1); return [y, y]; }
+    case "today_yesterday": return [shiftDays(t, -1), t];
+    case "this_month":      return [new Date(t.getFullYear(), t.getMonth(), 1), t];
+    case "last_month":      return [new Date(t.getFullYear(), t.getMonth() - 1, 1),
+                                    new Date(t.getFullYear(), t.getMonth(), 0)];
+    case "custom": {
+      let a = parseInputDate(range.start), b = parseInputDate(range.end);
+      if (!a || !b) return [shiftDays(t, -29), t];
+      if (a > b) [a, b] = [b, a];
+      return [a, b];
+    }
+    default: return [shiftDays(t, -(range.days - 1)), t];
+  }
+}
+
+function rangeLabel() {
+  if (range.kind === "custom") return "กำหนดเอง";
+  const p = RANGE_PRESETS.find(([k]) => k === rangeKey());
+  return p ? p[1] : "";
+}
 
 const METRIC_FIELDS = ["spend", "impressions", "reach", "clicks", "conversations", "purchases", "revenue"];
 
@@ -1042,10 +1117,25 @@ function fmtNum(n) {
 }
 function fmtBaht(n) { return "฿" + fmtNum(n); }
 function sum(rows, key) { return rows.reduce((s, r) => s + r[key], 0); }
-function currentRows() { return DATA.daily.slice(Math.max(0, DATA.daily.length - rangeDays)); }
+function currentRows() {
+  const [a, b] = rangeBounds();
+  const rows = DATA.daily.filter(r => r.date >= a && r.date <= b);
+  if (rows.length) return rows;
+  /* ช่วงที่เลือกไม่ทับกับข้อมูลเลย — เติมแถวศูนย์ให้กราฟยังแสดงช่วงนั้นได้ */
+  const out = [];
+  for (let d = new Date(a), i = 0; d <= b && i < 366; d = shiftDays(d, 1), i++)
+    out.push({ date: new Date(d), spend: 0, impressions: 0, reach: 0, clicks: 0,
+               conversations: 0, purchases: 0, revenue: 0 });
+  out.isEmptyRange = true;
+  return out;
+}
+/* ช่วงก่อนหน้า: จำนวนวันเท่ากัน ต่อจากวันแรกของช่วงปัจจุบันย้อนหลังไป (ไว้เทียบ %) */
 function previousRows() {
-  const end = DATA.daily.length - rangeDays;
-  return end <= 0 ? [] : DATA.daily.slice(Math.max(0, end - rangeDays), end);
+  const rows = currentRows();
+  if (!rows.length || rows.isEmptyRange) return [];
+  const i = DATA.daily.indexOf(rows[0]);
+  if (i <= 0) return [];
+  return DATA.daily.slice(Math.max(0, i - rows.length), i);
 }
 
 function el(tag, attrs, text) {
@@ -1366,10 +1456,10 @@ function renderMsgChart() {
 function contentItems() {
   const rows = currentRows();
   if (!rows.length) return [];
-  const rangeStart = rows[0].date;
+  const rangeStart = rows[0].date, rangeEnd = rows[rows.length - 1].date;
   const byName = new Map();
   for (const r of DATA.contentDaily) {
-    if (r.date < rangeStart) continue;
+    if (r.date < rangeStart || r.date > rangeEnd) continue;
     let it = byName.get(r.name);
     if (!it) {
       it = { name: r.name, type: r.type, spend: 0, impressions: 0, reach: 0, clicks: 0,
@@ -1390,6 +1480,12 @@ function renderContent() {
 
   /* แหล่งข้อมูลที่มีแต่ยอดรวมรายวัน (ไม่มีมิติรายโฆษณา) — อธิบายแทนการปล่อยว่าง */
   if (!items.length) {
+    if (rows.isEmptyRange || DATA.contentDaily.length) {
+      document.getElementById("contentBars").replaceChildren(
+        el("div", { class: "content-empty" }, "ไม่มีข้อมูลในช่วงเวลาที่เลือก"));
+      document.getElementById("contentTable").replaceChildren();
+      return;
+    }
     document.getElementById("contentBars").replaceChildren(
       el("div", { class: "content-empty" },
         "ข้อมูลชุดนี้มีเฉพาะยอดรวมรายวัน ยังไม่มีข้อมูลแยกรายโฆษณา/โพสต์ — " +
@@ -1558,13 +1654,15 @@ function renderAll() {
   const rows = currentRows();
   if (!rows.length) return;
   const first = rows[0].date, last = rows[rows.length - 1].date;
+  const span = first.getTime() === last.getTime()
+    ? fmtDateShort.format(first)
+    : fmtDateShort.format(first) + " – " + fmtDateShort.format(last);
   document.getElementById("rangeText").textContent =
-    fmtDateShort.format(first) + " – " + fmtDateShort.format(last) + " (" + rangeDays + " วันล่าสุด)";
+    span + " (" + rangeLabel() + ")" + (rows.isEmptyRange ? " — ไม่มีข้อมูลในช่วงนี้" : "");
   document.getElementById("srcBadge").textContent = SOURCE_BADGES[DATA.source] || DATA.source;
   document.getElementById("pageFoot").hidden = DATA.source !== "sample";
   updateAcctSwitch();
-  for (const b of document.querySelectorAll(".range-btn"))
-    b.setAttribute("aria-pressed", String(Number(b.dataset.days) === rangeDays));
+  updateRangeBtn();
   renderTiles();
   renderLineChart();
   renderMsgChart();
@@ -1572,9 +1670,63 @@ function renderAll() {
   renderContent();
 }
 
-for (const b of document.querySelectorAll(".range-btn")) {
-  b.addEventListener("click", () => { rangeDays = Number(b.dataset.days); renderAll(); });
+/* ---- ตัวเลือกช่วงเวลา: preset + เลือกวันที่เอง ---- */
+
+function updateRangeBtn() {
+  const btn = document.getElementById("rangeBtn");
+  if (range.kind === "custom") {
+    const [a, b] = rangeBounds();
+    btn.textContent = "📅 " + (a.getTime() === b.getTime()
+      ? fmtDateShort.format(a)
+      : fmtDateShort.format(a) + " – " + fmtDateShort.format(b));
+  } else {
+    btn.textContent = "📅 " + rangeLabel();
+  }
 }
+
+function buildRangeMenu() {
+  const host = document.getElementById("rangePresets");
+  host.replaceChildren();
+  const cur = rangeKey();
+  for (const [key, label] of RANGE_PRESETS) {
+    const b = el("button", { class: "acct-quick", type: "button" }, label);
+    if (key === cur) b.classList.add("q-active");
+    b.addEventListener("click", () => { commitRange(rangeFromKey(key)); });
+    host.append(b);
+  }
+  const [a, b] = rangeBounds();
+  document.getElementById("rangeFrom").value = toInputDate(a);
+  document.getElementById("rangeTo").value = toInputDate(b);
+}
+
+function commitRange(r) {
+  range = r;
+  const s = readSettings(); s.range = range; writeSettings(s);
+  closeRangeMenu();
+  renderAll();
+}
+
+function closeRangeMenu() {
+  document.getElementById("rangeMenu").hidden = true;
+  document.getElementById("rangeBtn").setAttribute("aria-expanded", "false");
+}
+
+document.getElementById("rangeBtn").addEventListener("click", () => {
+  const menu = document.getElementById("rangeMenu");
+  menu.hidden = !menu.hidden;
+  document.getElementById("rangeBtn").setAttribute("aria-expanded", String(!menu.hidden));
+  if (!menu.hidden) buildRangeMenu();
+});
+document.getElementById("rangeOk").addEventListener("click", () => {
+  const a = parseInputDate(document.getElementById("rangeFrom").value);
+  const b = parseInputDate(document.getElementById("rangeTo").value);
+  if (!a || !b) return;
+  commitRange({ kind: "custom", start: toInputDate(a), end: toInputDate(b) });
+});
+document.addEventListener("pointerdown", ev => {
+  const picker = document.getElementById("rangePicker");
+  if (!picker.contains(ev.target)) closeRangeMenu();
+});
 
 /* ---- ตัวเลือกบัญชี: ทุกบัญชี / กลุ่ม / ติ๊กเลือกหลายบัญชี ---- */
 
@@ -1697,6 +1849,15 @@ function readSettings() {
 function writeSettings(s) {
   try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch { /* private mode ฯลฯ */ }
 }
+
+/* จำช่วงเวลาที่เลือกครั้งก่อนไว้ (ต้องอยู่หลังประกาศ LS_KEY) */
+{
+  const saved = readSettings().range;
+  if (saved && (saved.kind === "custom"
+      ? (parseInputDate(saved.start) && parseInputDate(saved.end))
+      : RANGE_PRESETS.some(([k]) => k === (saved.kind === "days" ? "d" + saved.days : saved.kind))))
+    range = saved;
+}
 function setStatus(msg, isErr) {
   const n = document.getElementById("connStatus");
   n.textContent = msg;
@@ -1718,7 +1879,7 @@ async function connectMeta(rawAccts, token, savedSelected) {
   try {
     const { accounts, failed } = await loadAccounts(ids, token);
     setAccounts(accounts, savedSelected);
-    writeSettings({ accts: ids.join(", "), token, useMeta: true, selected: selectedIds });
+    writeSettings({ ...readSettings(), accts: ids.join(", "), token, useMeta: true, selected: selectedIds });
     let msg = "ดึงข้อมูลสำเร็จ " + accounts.size + " บัญชี — อัปเดตล่าสุด " + new Date().toLocaleString("th-TH");
     if (failed.length) msg += " (ไม่สำเร็จ " + failed.length + " บัญชี: " + failed.map(f => f.id + " — " + f.error).join(" | ") + ")";
     setStatus(msg, failed.length > 0);
