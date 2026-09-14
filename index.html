@@ -912,12 +912,18 @@ function csvNum(s) {
   const n = parseFloat(String(s).replace(/[",฿\s]/g, "").replace(/,/g, ""));
   return Number.isFinite(n) ? n : 0;
 }
-function csvDate(s) {
+function csvDate(s, dayFirst) {
   s = String(s || "").trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return m[1] + "-" + m[2] + "-" + m[3];
-  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);   /* dd/mm/yyyy */
-  if (m) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) {
+    /* dd/mm/yyyy (ไทย/ยุโรป) หรือ mm/dd/yyyy (อเมริกัน) — ผู้เรียกตรวจทั้งไฟล์มาก่อนแล้ว */
+    const dd = dayFirst !== false ? m[1] : m[2];
+    const mm = dayFirst !== false ? m[2] : m[1];
+    if (Number(mm) < 1 || Number(mm) > 12 || Number(dd) < 1 || Number(dd) > 31) return null;
+    return m[3] + "-" + mm.padStart(2, "0") + "-" + dd.padStart(2, "0");
+  }
   /* เลขลำดับวันของ Google Sheets/Excel (นับจาก 30 ธ.ค. 1899) —
      เกิดเมื่อชีตแปลงข้อความวันที่เป็นค่าวันที่แล้ว export ออกมาเป็นตัวเลข */
   if (/^\d{5}$/.test(s)) {
@@ -969,9 +975,19 @@ function importCsvText(text) {
   const dayMap = new Map();
   const contentDaily = [];
   const get = (r, i) => i >= 0 ? r[i] : "";
+
+  /* วันที่รูปแบบ x/y/ปี กำกวม — สแกนทั้งไฟล์ก่อน: ถ้าเลขตัวแรกเคยเกิน 12 แปลว่า วัน/เดือน,
+     ถ้าเลขตัวที่สองเคยเกิน 12 แปลว่า เดือน/วัน (ชีตภาษาอังกฤษชอบส่งแบบหลัง) */
+  let maxA = 0, maxB = 0;
+  for (let ri = 1; ri < rows.length; ri++) {
+    const m = String(get(rows[ri], col.date) || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) { maxA = Math.max(maxA, Number(m[1])); maxB = Math.max(maxB, Number(m[2])); }
+  }
+  const dayFirst = maxA > 12 ? true : (maxB > 12 ? false : true);
+
   for (let ri = 1; ri < rows.length; ri++) {
     const r = rows[ri];
-    const date = csvDate(get(r, col.date));
+    const date = csvDate(get(r, col.date), dayFirst);
     if (!date) continue;
     const rec = {
       spend: Math.round(csvNum(get(r, col.spend))),
