@@ -372,6 +372,63 @@
   @media (prefers-reduced-motion: no-preference) {
     .range-btn, .tbl-btn, .connect-btn { transition: background 0.12s ease; }
   }
+
+  /* ---- รายงาน PDF (แสดงเฉพาะตอนพิมพ์/บันทึกเป็น PDF) ---- */
+  #reportRoot { display: none; }
+  @media print {
+    @page { size: A4; margin: 12mm 12mm 10mm; }
+    body { background: #fff !important; padding: 0 !important; }
+    body > *:not(#reportRoot) { display: none !important; }
+    #reportRoot { display: block !important; }
+  }
+  #reportRoot {
+    font-family: "IBM Plex Sans Thai", system-ui, sans-serif;
+    color: #33414f; font-size: 9pt; line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+  .rp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+    border-bottom: 2px solid #141c25; padding-bottom: 8px; margin-bottom: 14px; }
+  .rp-head h1 { margin: 0; font-size: 16pt; font-weight: 700; color: #141c25; }
+  .rp-head .rp-brand { font-size: 10pt; color: #33414f; margin-top: 2px; }
+  .rp-sub { font-size: 8.2pt; color: #6b7a89; text-align: right; line-height: 1.55; }
+  #reportRoot h2 { font-size: 10.5pt; font-weight: 700; color: #141c25; margin: 0 0 7px; }
+  .rp-sec { margin-bottom: 16px; page-break-inside: avoid; }
+  .rp-sec.rp-flow { page-break-inside: auto; }
+  .rp-break { page-break-before: always; }
+  .rp-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .rp-kpi { border: 1px solid #dfe5ec; border-top: 2.5px solid #141c25; padding: 7px 10px 8px; }
+  .rp-kpi .l { font-size: 7.8pt; color: #6b7a89; }
+  .rp-kpi .v { font-size: 14.5pt; font-weight: 700; color: #141c25; letter-spacing: -0.3px; }
+  .rp-kpi .s { font-size: 7.6pt; color: #6b7a89; }
+  #reportRoot table { width: 100%; border-collapse: collapse; font-size: 8.3pt; }
+  #reportRoot th, #reportRoot td { padding: 4.5px 7px; text-align: right; border-bottom: 1px solid #dfe5ec; }
+  #reportRoot th:first-child, #reportRoot td:first-child { text-align: left; }
+  #reportRoot thead th { font-weight: 600; font-size: 7.7pt; color: #fff; background: #141c25; border-bottom: none; }
+  #reportRoot tbody tr:nth-child(even) { background: #f4f7fa; }
+  #reportRoot tr.rp-tot td { font-weight: 700; color: #141c25; background: #eaeff4; }
+  .rp-lines { border: 1px solid #dfe5ec; border-left: 3px solid #141c25; padding: 8px 12px; font-size: 8.8pt; }
+  .rp-lines ol { margin: 0; padding-left: 18px; }
+  .rp-lines li { margin: 2.5px 0; }
+  .rp-funnel .fs { display: grid; grid-template-columns: 96px 74px 1fr 170px; align-items: center;
+    gap: 10px; margin-bottom: 5px; font-size: 8.3pt; }
+  .rp-funnel .fs b { color: #141c25; }
+  .rp-funnel .fb { height: 18px; background: #141c25; min-width: 2px; }
+  .rp-frate { font-size: 7.9pt; color: #6b7a89; margin: 0 0 5px 106px; }
+  .rp-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+  .rp-chart { border: 1px solid #dfe5ec; padding: 9px 11px 6px; page-break-inside: avoid; }
+  .rp-chart h3 { margin: 0 0 7px; font-size: 8.6pt; color: #141c25; }
+  .rp-row { display: grid; grid-template-columns: minmax(64px, 100px) 1fr 60px; align-items: center;
+    gap: 7px; margin-bottom: 5px; font-size: 7.7pt; }
+  .rp-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rp-track { height: 11px; background: #eef2f6; }
+  .rp-bar { height: 11px; }
+  .rp-row .vv { text-align: right; font-weight: 600; color: #141c25; }
+  .rp-box { border: 1px solid #dfe5ec; border-left: 3px solid #141c25; padding: 7px 11px;
+    margin-bottom: 8px; font-size: 8.6pt; page-break-inside: avoid; }
+  .rp-box.g { border-left-color: #2f7d5b; }
+  .rp-box.w { border-left-color: #b3762c; }
+  .rp-box b { color: #141c25; }
+  .rp-note { font-size: 7.6pt; color: #6b7a89; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -424,6 +481,7 @@
       </div>
     </span>
     <span class="spacer"></span>
+    <button class="connect-btn" id="reportBtn">📄 ดาวน์โหลดรายงาน</button>
     <button class="connect-btn" id="connToggle" aria-expanded="false" aria-controls="connPanel">เชื่อมต่อ Meta API</button>
     <button class="connect-btn" id="logoutBtn" hidden>ออกจากระบบ</button>
   </div>
@@ -551,6 +609,8 @@
     หรือรัน <code>node scripts/fetch-data.mjs</code> เพื่อสร้างไฟล์ <code>data.json</code> ให้หน้านี้อ่านอัตโนมัติ
   </footer>
 </div>
+
+<div id="reportRoot" aria-hidden="true"></div>
 
 <script>
 "use strict";
@@ -1726,6 +1786,209 @@ document.getElementById("rangeOk").addEventListener("click", () => {
 document.addEventListener("pointerdown", ev => {
   const picker = document.getElementById("rangePicker");
   if (!picker.contains(ev.target)) closeRangeMenu();
+});
+
+/* ---------------- รายงาน PDF: สร้างหน้ารายงานแล้วเปิดหน้าต่างพิมพ์ (บันทึกเป็น PDF ได้) ---------------- */
+
+const RP_COLORS = ["#3b6ea5", "#c0684a", "#5d8a5e", "#8a6aa8", "#a5763b", "#4a8ea5", "#a54a6e", "#56779a"];
+
+function rpEsc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+function rpN(n, d = 0) {
+  return Number.isFinite(n) ? n.toLocaleString("th-TH", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+}
+function rpB(n, d = 0) { return Number.isFinite(n) ? "฿" + rpN(n, d) : "—"; }
+function rpPct(n, d = 1) { return Number.isFinite(n) ? (n * 100).toFixed(d) + "%" : "—"; }
+function rpDiv(a, b) { return b > 0 ? a / b : NaN; }
+
+function buildReport() {
+  const rows = currentRows();
+  const items = contentItems();
+  const t = {};
+  for (const f of METRIC_FIELDS) t[f] = sum(rows, f);
+  const ctr = rpDiv(t.clicks, t.impressions), cpc = rpDiv(t.spend, t.clicks),
+        cpm = rpDiv(t.spend, t.impressions) * 1000, costMsg = rpDiv(t.spend, t.conversations),
+        msgRate = rpDiv(t.conversations, t.clicks), closeRate = rpDiv(t.purchases, t.conversations),
+        aov = rpDiv(t.revenue, t.purchases), roas = rpDiv(t.revenue, t.spend),
+        costPur = rpDiv(t.spend, t.purchases), revPerMsg = rpDiv(t.revenue, t.conversations);
+
+  const fmtFull = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "numeric" });
+  const first = rows[0].date, last = rows[rows.length - 1].date;
+  const span = first.getTime() === last.getTime()
+    ? fmtFull.format(first) : fmtFull.format(first) + " – " + fmtFull.format(last);
+  const brand = (ACCOUNTS && selectedIds)
+    ? selectedIds.map(id => ACCOUNTS.get(id).name).join(", ")
+    : (DATA.source === "sample" ? "ข้อมูลตัวอย่าง" : "");
+
+  let h = "";
+
+  /* ---- หัวรายงาน + KPI ---- */
+  h += `<div class="rp-head"><div><h1>รายงานผลโฆษณา Facebook</h1>` +
+    (brand ? `<div class="rp-brand">${rpEsc(brand)}</div>` : "") + `</div>` +
+    `<div class="rp-sub">ช่วงข้อมูล: ${rpEsc(span)} (${rows.length} วัน)<br>` +
+    `สร้างเมื่อ ${fmtFull.format(new Date())} · สกุลเงิน: บาท (THB)<br>แหล่งข้อมูล: Meta Ads Manager</div></div>`;
+
+  const kpis = [
+    ["ยอดขาย", rpB(t.revenue), Number.isFinite(aov) ? "เฉลี่ย " + rpB(aov, 0) + "/ออเดอร์" : ""],
+    ["ค่าโฆษณา", rpB(t.spend), "CPM " + rpB(cpm, 2)],
+    ["ROAS", Number.isFinite(roas) ? roas.toFixed(2) : "—", roas >= 1 ? "คุ้มทุนแล้ว" : "ยังไม่คุ้มทุน"],
+    ["คนทักแชทใหม่", rpN(t.conversations), "ต้นทุน " + rpB(costMsg, 2) + "/คน"],
+    ["ออเดอร์", rpN(t.purchases), "ปิดจากแชท " + rpPct(closeRate)],
+    ["คลิกลิงก์", rpN(t.clicks), "CTR " + rpPct(ctr, 2) + " · CPC " + rpB(cpc, 2)],
+  ];
+  h += `<section class="rp-sec"><div class="rp-kpis">` + kpis.map(([l, v, s]) =>
+    `<div class="rp-kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`
+  ).join("") + `</div></section>`;
+
+  /* ---- ตารางสรุปรวม ---- */
+  const sumRows = [
+    ["การแสดงผล (Impressions)", rpN(t.impressions)], ["การเข้าถึง (Reach)", rpN(t.reach)],
+    ["คลิกลิงก์", rpN(t.clicks)], ["CTR (คลิก ÷ การแสดงผล)", rpPct(ctr, 2)],
+    ["CPC (ต้นทุนต่อคลิก)", rpB(cpc, 2)], ["CPM (ต้นทุนต่อพันการแสดงผล)", rpB(cpm, 2)],
+    ["คนทักแชทใหม่", rpN(t.conversations)], ["ต้นทุนต่อข้อความ", rpB(costMsg, 2)],
+    ["อัตราคลิก → ทักแชท", rpPct(msgRate)], ["ออเดอร์", rpN(t.purchases)],
+    ["อัตราปิดการขายจากแชท", rpPct(closeRate)], ["ต้นทุนต่อออเดอร์", rpB(costPur, 2)],
+    ["ยอดขาย", rpB(t.revenue)], ["ROAS (ยอดขาย ÷ ค่าโฆษณา)", Number.isFinite(roas) ? roas.toFixed(2) : "—"],
+  ];
+  h += `<section class="rp-sec"><h2>สรุปภาพรวมทั้งบัญชี</h2><table><tbody>`;
+  for (let i = 0; i < sumRows.length; i += 2) {
+    const b = sumRows[i + 1] || ["", ""];
+    h += `<tr><td>${sumRows[i][0]}</td><td>${sumRows[i][1]}</td><td style="border-left:1px solid #dfe5ec">${b[0]}</td><td>${b[1]}</td></tr>`;
+  }
+  h += `</tbody></table></section>`;
+
+  /* ---- อ่านตัวเลขใน 5 บรรทัด ---- */
+  const lines = [];
+  lines.push(`ใช้งบโฆษณา <b>${rpB(t.spend)}</b> ได้ยอดขาย <b>${rpB(t.revenue)}</b> คิดเป็น ROAS <b>${Number.isFinite(roas) ? roas.toFixed(2) : "—"}</b> ${roas >= 1 ? "(ทุก 1 บาทที่จ่าย ได้กลับมา " + roas.toFixed(2) + " บาท)" : "(ยังไม่คุ้มทุน — ต่ำกว่า 1.00)"}`);
+  lines.push(`ได้คนทักแชทใหม่ <b>${rpN(t.conversations)} คน</b> ต้นทุนเฉลี่ย <b>${rpB(costMsg, 2)}</b> ต่อคน จากคลิกทั้งหมด ${rpN(t.clicks)} ครั้ง (อัตราคลิก → ทักแชท ${rpPct(msgRate)})`);
+  lines.push(`ปิดการขายได้ <b>${rpN(t.purchases)} ออเดอร์</b> จากแชท ${rpN(t.conversations)} ราย = อัตราปิด <b>${rpPct(closeRate)}</b>` + (Number.isFinite(aov) ? ` มูลค่าเฉลี่ย ${rpB(aov, 0)} ต่อออเดอร์` : ""));
+  const bestRev = items.find(i => i.revenue > 0);
+  if (bestRev) {
+    lines.push(`คอนเท้นต์ที่ทำยอดขายสูงสุด: <b>${rpEsc(bestRev.name)}</b> — ยอดขาย ${rpB(bestRev.revenue)} จากงบ ${rpB(bestRev.spend)} (ROAS ${rpDiv(bestRev.revenue, bestRev.spend).toFixed(2)})`);
+  } else if (items[0]) {
+    lines.push(`คอนเท้นต์ที่ใช้งบสูงสุด: <b>${rpEsc(items[0].name)}</b> — ${rpB(items[0].spend)} ได้คนทักแชท ${rpN(items[0].conversations)} คน`);
+  }
+  if (t.purchases < 30) {
+    lines.push(`⚠️ จำนวนออเดอร์ในช่วงนี้ยังน้อย (${rpN(t.purchases)} ออเดอร์ &lt; 30) ตัวเลขอัตราส่วนจึงยังผันผวน — อย่าเพิ่งสรุปเชิงสถิติจนกว่าข้อมูลจะมากกว่านี้`);
+  } else if (items[0]) {
+    lines.push(`คอนเท้นต์อันดับ 1 ใช้งบคิดเป็น ${rpPct(rpDiv(items[0].spend, t.spend))} ของงบทั้งหมด`);
+  }
+  h += `<section class="rp-sec"><h2>อ่านตัวเลขใน 5 บรรทัด</h2><div class="rp-lines"><ol>` +
+    lines.slice(0, 5).map(l => `<li>${l}</li>`).join("") + `</ol></div></section>`;
+
+  /* ---- ฟันเนล ---- */
+  const steps = [
+    ["การแสดงผล", t.impressions, null, "CPM " + rpB(cpm, 2)],
+    ["คลิกลิงก์", t.clicks, rpDiv(t.clicks, t.impressions), "CPC " + rpB(cpc, 2)],
+    ["ทักแชท", t.conversations, msgRate, rpB(costMsg, 2) + "/คน"],
+    ["ออเดอร์", t.purchases, closeRate, rpB(costPur, 2) + "/ออเดอร์"],
+  ];
+  h += `<section class="rp-sec rp-funnel rp-break"><h2>เส้นทางการแปลง (Conversion Funnel)</h2>`;
+  steps.forEach(([nm, v, rate, cost], i) => {
+    if (i > 0) h += `<div class="rp-frate">↓ อัตราแปลงจากขั้นก่อนหน้า: <b>${rpPct(rate, 2)}</b></div>`;
+    const w = Math.max(1.5, rpDiv(v, t.impressions) * 100 || 0);
+    h += `<div class="fs"><span>${nm}</span><b>${rpN(v)}</b><div class="fb" style="width:${w.toFixed(1)}%;background:${RP_COLORS[0]}"></div><span>${cost}</span></div>`;
+  });
+  h += `</section>`;
+
+  /* ---- ตารางรายคอนเท้นต์ ---- */
+  if (items.length) {
+    const top = items.slice(0, 24);
+    h += `<section class="rp-sec rp-flow"><h2>ผลลัพธ์รายคอนเท้นต์/โฆษณา</h2><table><thead><tr>` +
+      ["คอนเท้นต์", "ค่าโฆษณา", "แสดงผล", "คลิก", "CTR", "CPC", "ทักแชท", "฿/ทัก", "ออเดอร์", "ยอดขาย", "ROAS"]
+        .map(x => `<th>${x}</th>`).join("") + `</tr></thead><tbody>`;
+    for (const it of top) {
+      h += `<tr><td>${rpEsc(it.name)}</td><td>${rpN(it.spend)}</td><td>${rpN(it.impressions)}</td>` +
+        `<td>${rpN(it.clicks)}</td><td>${rpPct(rpDiv(it.clicks, it.impressions), 2)}</td>` +
+        `<td>${rpN(rpDiv(it.spend, it.clicks), 2)}</td><td>${rpN(it.conversations)}</td>` +
+        `<td>${rpN(rpDiv(it.spend, it.conversations), 2)}</td><td>${rpN(it.purchases)}</td>` +
+        `<td>${rpN(it.revenue)}</td><td>${Number.isFinite(rpDiv(it.revenue, it.spend)) ? rpDiv(it.revenue, it.spend).toFixed(2) : "—"}</td></tr>`;
+    }
+    h += `<tr class="rp-tot"><td>รวม${items.length > top.length ? ` (แสดง ${top.length} จาก ${items.length})` : ""}</td>` +
+      `<td>${rpN(t.spend)}</td><td>${rpN(t.impressions)}</td><td>${rpN(t.clicks)}</td><td>${rpPct(ctr, 2)}</td>` +
+      `<td>${rpN(cpc, 2)}</td><td>${rpN(t.conversations)}</td><td>${rpN(costMsg, 2)}</td>` +
+      `<td>${rpN(t.purchases)}</td><td>${rpN(t.revenue)}</td><td>${Number.isFinite(roas) ? roas.toFixed(2) : "—"}</td></tr>`;
+    h += `</tbody></table></section>`;
+  }
+
+  /* ---- กราฟเปรียบเทียบ ---- */
+  const chartItems = items.slice().sort((a, b) => b.spend - a.spend).slice(0, 8);
+  if (chartItems.length > 1) {
+    const charts = [
+      ["ค่าโฆษณา (฿)", it => it.spend, v => rpN(v)],
+      ["ยอดขาย (฿)", it => it.revenue, v => rpN(v)],
+      ["คนทักแชทใหม่", it => it.conversations, v => rpN(v)],
+      ["ต้นทุนต่อข้อความ (฿)", it => rpDiv(it.spend, it.conversations), v => rpN(v, 1)],
+      ["ออเดอร์", it => it.purchases, v => rpN(v)],
+      ["ROAS", it => rpDiv(it.revenue, it.spend), v => rpN(v, 2)],
+    ];
+    h += `<section class="rp-sec rp-break"><h2>เปรียบเทียบรายคอนเท้นต์ (8 อันดับแรกตามงบ)</h2><div class="rp-charts">`;
+    for (const [title, get, fmt] of charts) {
+      const vals = chartItems.map(get).map(v => Number.isFinite(v) ? v : 0);
+      const max = Math.max(...vals, 0.0001);
+      h += `<div class="rp-chart"><h3>${title}</h3>`;
+      chartItems.forEach((it, i) => {
+        h += `<div class="rp-row"><span class="nm" title="${rpEsc(it.name)}">${rpEsc(it.name)}</span>` +
+          `<div class="rp-track"><div class="rp-bar" style="width:${Math.max(1.5, vals[i] / max * 100).toFixed(1)}%;background:${RP_COLORS[i % RP_COLORS.length]}"></div></div>` +
+          `<span class="vv">${fmt(vals[i])}</span></div>`;
+      });
+      h += `</div>`;
+    }
+    h += `</div></section>`;
+  }
+
+  /* ---- จุดคุ้มทุน + ข้อสังเกต ---- */
+  h += `<section class="rp-sec rp-break"><h2>ข้อสังเกตและแนวทางต่อไป</h2>`;
+  if (t.purchases > 0 && Number.isFinite(aov)) {
+    const beOrders = t.spend / aov;
+    h += `<table style="margin-bottom:10px"><thead><tr><th>จุดคุ้มทุนของช่วงนี้</th><th>ต้องทำให้ได้</th><th>ตอนนี้ทำได้</th></tr></thead><tbody>` +
+      `<tr><td>จำนวนออเดอร์ (งบ ${rpB(t.spend)} ÷ มูลค่าเฉลี่ย ${rpB(aov, 0)})</td><td>${rpN(beOrders, 1)} ออเดอร์</td><td>${rpN(t.purchases)} ออเดอร์</td></tr>` +
+      `<tr><td>อัตราปิดการขายจากแชท</td><td>${rpPct(rpDiv(beOrders, t.conversations))}</td><td>${rpPct(closeRate)}</td></tr>` +
+      `<tr><td>ต้นทุนต่อข้อความที่รับได้ (รายได้ต่อแชทปัจจุบัน)</td><td>≤ ${rpB(revPerMsg, 2)}</td><td>${rpB(costMsg, 2)}</td></tr>` +
+      `</tbody></table>`;
+  }
+
+  const boxes = [];
+  const bigItems = items.filter(i => i.spend >= Math.max(100, t.spend * 0.05));
+  const bestRoas = bigItems.filter(i => i.revenue > 0)
+    .sort((a, b) => rpDiv(b.revenue, b.spend) - rpDiv(a.revenue, a.spend))[0];
+  if (bestRoas) boxes.push(["g", `<b>${rpEsc(bestRoas.name)}</b> คือตัวทำเงินของช่วงนี้ — ROAS ${rpDiv(bestRoas.revenue, bestRoas.spend).toFixed(2)} (ยอดขาย ${rpB(bestRoas.revenue)} จากงบ ${rpB(bestRoas.spend)}) เหมาะจะทดลองเพิ่มงบทีละประมาณ 20% แล้วดูว่าต้นทุนต่อผลลัพธ์ยังนิ่งไหม`]);
+  if (Number.isFinite(costMsg)) {
+    const worst = bigItems.filter(i => i.clicks >= 50 && Number.isFinite(rpDiv(i.spend, i.conversations)))
+      .sort((a, b) => rpDiv(b.spend, b.conversations) - rpDiv(a.spend, a.conversations))[0];
+    if (worst && rpDiv(worst.spend, worst.conversations) >= costMsg * 1.15) {
+      boxes.push(["w", `<b>${rpEsc(worst.name)}</b> ต้นทุนต่อข้อความ ${rpB(rpDiv(worst.spend, worst.conversations), 2)} สูงกว่าค่าเฉลี่ย (${rpB(costMsg, 2)}) เกิน 15% — ยังไม่ต้องปิด แต่ควรปรับครีเอทีฟ/CTA แล้วดูผลอีกรอบ`]);
+    }
+  }
+  const noSale = items.filter(i => i.spend >= Math.max(100, t.spend * 0.05) && i.revenue === 0 && i.purchases === 0);
+  if (noSale.length && t.revenue > 0) {
+    boxes.push(["w", `มี ${noSale.length} คอนเท้นต์ที่ใช้งบรวม ${rpB(noSale.reduce((s, i) => s + i.spend, 0))} แต่ยังไม่มียอดขายในช่วงนี้ (เช่น ${noSale.slice(0, 2).map(i => rpEsc(i.name)).join(", ")}) — เช็คว่าเป้าหมายแคมเปญเป็นการขายหรือแค่สร้างการรับรู้`]);
+  }
+  if (t.purchases < 30) {
+    boxes.push(["w", `ออเดอร์ทั้งช่วงมี ${rpN(t.purchases)} รายการ (&lt; 30) — ข้อมูลยังเล็กเกินจะตัดสินแพ้ชนะระหว่างคอนเท้นต์แบบชี้ขาด แนะนำเก็บข้อมูลต่อก่อนปิดตัวใด`]);
+  }
+  h += boxes.slice(0, 4).map(([c, txt]) => `<div class="rp-box ${c}">${txt}</div>`).join("");
+
+  h += `<div class="rp-note"><b>นิยามตัวชี้วัด:</b> ROAS = ยอดขาย ÷ ค่าโฆษณา · CTR = คลิก ÷ การแสดงผล · CPC = ค่าโฆษณา ÷ คลิก · ` +
+    `CPM = ค่าโฆษณา ÷ การแสดงผล × 1,000 · ต้นทุนต่อข้อความ = ค่าโฆษณา ÷ คนทักแชทใหม่ · อัตราปิดจากแชท = ออเดอร์ ÷ คนทักแชท<br>` +
+    `<b>หมายเหตุ:</b> ตัวเลขจาก Meta Ads Manager (Marketing API) — ข้อมูลนับถึงวันล่าสุดที่ Facebook สรุปยอดแล้ว (ปกติคือเมื่อวาน) ` +
+    `ยอดขายนับจากคอนเวอร์ชั่นการซื้อที่ Facebook วัดได้ อาจต่ำกว่ายอดขายจริงที่ปิดในแชท</div>`;
+  h += `</section>`;
+
+  document.getElementById("reportRoot").innerHTML = h;
+}
+
+document.getElementById("reportBtn").addEventListener("click", () => {
+  if (!DATA) return;
+  buildReport();
+  const rows = currentRows();
+  const oldTitle = document.title;
+  document.title = "Facebook-Ads-Report_" + toInputDate(rows[0].date) + "_" + toInputDate(rows[rows.length - 1].date);
+  const restore = () => { document.title = oldTitle; window.removeEventListener("afterprint", restore); };
+  window.addEventListener("afterprint", restore);
+  window.print();
+  setTimeout(restore, 2000);
 });
 
 /* ---- ตัวเลือกบัญชี: ทุกบัญชี / กลุ่ม / ติ๊กเลือกหลายบัญชี ---- */
