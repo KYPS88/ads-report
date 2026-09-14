@@ -918,6 +918,17 @@ function csvDate(s) {
   if (m) return m[1] + "-" + m[2] + "-" + m[3];
   m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);   /* dd/mm/yyyy */
   if (m) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  /* เลขลำดับวันของ Google Sheets/Excel (นับจาก 30 ธ.ค. 1899) —
+     เกิดเมื่อชีตแปลงข้อความวันที่เป็นค่าวันที่แล้ว export ออกมาเป็นตัวเลข */
+  if (/^\d{5}$/.test(s)) {
+    const n = Number(s);
+    if (n > 25000 && n < 80000) {  /* ~ปี 1968-2118 */
+      const d = new Date(1899, 11, 30);
+      d.setDate(d.getDate() + n);
+      const p = x => String(x).padStart(2, "0");
+      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+    }
+  }
   return null;
 }
 
