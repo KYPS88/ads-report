@@ -315,6 +315,11 @@
   .hbar .hb-val { font-weight: 600; font-variant-numeric: tabular-nums; }
   .hbar .hb-track { height: 12px; border-radius: 0 4px 4px 0; background: var(--series-1); min-width: 3px; }
 
+  .content-empty {
+    background: var(--chip-bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; font-size: 12.5px; color: var(--ink-2); line-height: 1.6;
+  }
+
   .msg-mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
   .mini { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
   .mini .m-label { font-size: 12px; color: var(--ink-2); }
@@ -1382,6 +1387,17 @@ function renderContent() {
   const rows = currentRows();
   if (!rows.length) return;
   const items = contentItems();
+
+  /* แหล่งข้อมูลที่มีแต่ยอดรวมรายวัน (ไม่มีมิติรายโฆษณา) — อธิบายแทนการปล่อยว่าง */
+  if (!items.length) {
+    document.getElementById("contentBars").replaceChildren(
+      el("div", { class: "content-empty" },
+        "ข้อมูลชุดนี้มีเฉพาะยอดรวมรายวัน ยังไม่มีข้อมูลแยกรายโฆษณา/โพสต์ — " +
+        "ถ้าดึงผ่าน Make.com ให้เปิด Show advanced settings ในโมดูล Create a Job แล้วตั้ง Level = Ad " +
+        "(และ map ช่อง Ad name ใน Add a Row) หรือนำเข้าไฟล์ CSV ระดับโฆษณาจาก Ads Manager แทน"));
+    document.getElementById("contentTable").replaceChildren();
+    return;
+  }
 
   /* horizontal bars: top 5 by revenue */
   const barsHost = document.getElementById("contentBars");
