@@ -129,12 +129,47 @@
   .acct-switch select:focus-visible {
     outline: 2px solid var(--series-1); outline-offset: 2px;
   }
-  .acct-switch { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; min-width: 0; }
-  .acct-switch select {
+  .acct-picker { position: relative; display: inline-flex; margin-left: 10px; min-width: 0; }
+  .acct-btn {
     font: inherit; font-size: 13px; font-weight: 500;
     color: var(--ink); background: var(--surface);
     border: 1px solid var(--border); border-radius: 8px;
-    padding: 5px 10px; cursor: pointer; max-width: 260px;
+    padding: 5px 12px; cursor: pointer; max-width: 300px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .acct-btn:hover { background: var(--chip-bg); }
+  .acct-btn:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+  .acct-menu {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 30;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.16);
+    padding: 10px; min-width: 260px; max-width: min(340px, 90vw);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .acct-quick-list { display: flex; flex-direction: column; gap: 2px; }
+  .acct-quick {
+    font: inherit; font-size: 13px; font-weight: 600; text-align: left;
+    color: var(--ink); background: none; border: none; border-radius: 8px;
+    padding: 7px 10px; cursor: pointer;
+  }
+  .acct-quick:hover { background: var(--chip-bg); }
+  .acct-quick.q-active { color: var(--series-1); background: var(--chip-bg); }
+  .acct-sep {
+    font-size: 11.5px; color: var(--muted); letter-spacing: 0.03em;
+    border-top: 1px solid var(--grid); padding-top: 8px;
+  }
+  .acct-checks { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+  .acct-checks label {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--ink);
+    padding: 6px 10px; border-radius: 8px; cursor: pointer;
+  }
+  .acct-checks label:hover { background: var(--chip-bg); }
+  .acct-checks input { accent-color: var(--series-1); width: 15px; height: 15px; flex: none; }
+  .acct-ok {
+    font: inherit; font-size: 13.5px; font-weight: 600; color: #fff;
+    background: var(--series-1); border: 1px solid var(--series-1); border-radius: 8px;
+    padding: 8px; cursor: pointer;
   }
 
   /* ---- connect panel ---- */
@@ -356,9 +391,14 @@
       <button class="range-btn" id="btn-r30" data-days="30">30 วัน</button>
       <button class="range-btn" id="btn-r90" data-days="90">90 วัน</button>
     </span>
-    <span class="acct-switch" id="acctSwitch" hidden>
-      <label class="lbl" for="acctSelect">บัญชี</label>
-      <select id="acctSelect"></select>
+    <span class="acct-picker" id="acctPicker" hidden>
+      <button class="acct-btn" id="acctBtn" aria-expanded="false" aria-haspopup="true">🗂 บัญชี</button>
+      <div class="acct-menu" id="acctMenu" hidden>
+        <div class="acct-quick-list" id="acctQuick"></div>
+        <div class="acct-sep">เลือกเองหลายบัญชี</div>
+        <div class="acct-checks" id="acctChecks"></div>
+        <button class="btn-primary acct-ok" id="acctOk">ตกลง</button>
+      </div>
     </span>
     <span class="spacer"></span>
     <button class="connect-btn" id="connToggle" aria-expanded="false" aria-controls="connPanel">เชื่อมต่อ Meta API</button>
@@ -417,7 +457,7 @@
       </div>
       <div class="csv-row">
         <textarea class="url-input" id="urlInput" rows="2" spellcheck="false"
-          placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv&#10;หลายบัญชี: พิมพ์บรรทัดละบัญชีในรูปแบบ  ชื่อบัญชี | ลิงก์"></textarea>
+          placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv&#10;หลายบัญชี: บรรทัดละบัญชี  ชื่อบัญชี | ลิงก์  (จัดกลุ่มได้: แบรนด์ / ชื่อบัญชี | ลิงก์)"></textarea>
         <button class="btn-primary" type="button" id="urlLoadBtn">โหลด</button>
         <button class="btn-ghost" type="button" id="urlShareBtn" hidden>คัดลอกลิงก์แชร์</button>
         <button class="btn-ghost" type="button" id="urlClearBtn" hidden>เลิกใช้ลิงก์นี้</button>
@@ -514,10 +554,69 @@ const PURCHASE_ACTION_TYPES = [
   "offsite_conversion.fb_pixel_purchase",
 ];
 
-let DATA = null;       /* { daily, contentDaily, source } — ชุดข้อมูลที่กำลังแสดง */
-let ACCOUNTS = null;   /* Map: act_id -> { id, name, data } เมื่อเชื่อมต่อ Meta หลายบัญชี */
-let selectedAcct = null;
+let DATA = null;        /* { daily, contentDaily, source } — ชุดข้อมูลที่กำลังแสดง */
+let ACCOUNTS = null;    /* Map: id -> { id, name, data } เมื่อมีข้อมูลหลายบัญชี */
+let selectedIds = null; /* array ของ id ที่เลือกอยู่ — หลายอันได้ ยอดจะถูกรวมกัน */
 let rangeDays = 30;
+
+const METRIC_FIELDS = ["spend", "impressions", "reach", "clicks", "conversations", "purchases", "revenue"];
+
+/* รวมข้อมูลหลายบัญชีเป็นชุดเดียว: ยอดรายวันบวกกันตามวันที่,
+   รายคอนเท้นต์ต่อท้ายกันโดยขึ้นชื่อบัญชีนำหน้า (กันชื่อโฆษณาซ้ำข้ามบัญชี) */
+function mergeAccountData(items) {
+  if (items.length === 1) return items[0].data;
+  const dayMap = new Map();
+  const contentDaily = [];
+  for (const it of items) {
+    for (const r of it.data.daily) {
+      const k = r.date.getTime();
+      let d = dayMap.get(k);
+      if (!d) {
+        d = { date: r.date, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, purchases: 0, revenue: 0 };
+        dayMap.set(k, d);
+      }
+      for (const f of METRIC_FIELDS) d[f] += r[f];
+    }
+    for (const c of it.data.contentDaily) contentDaily.push({ ...c, name: it.name + " · " + c.name });
+  }
+  const sorted = [...dayMap.values()].sort((a, b) => a.date - b.date);
+  const daily = [];
+  if (sorted.length) {
+    const byKey = new Map(sorted.map(r => [r.date.toDateString(), r]));
+    const cur = new Date(sorted[0].date), last = sorted[sorted.length - 1].date;
+    while (cur <= last) {
+      daily.push(byKey.get(cur.toDateString()) ||
+        { date: new Date(cur), spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, purchases: 0, revenue: 0 });
+      cur.setDate(cur.getDate() + 1);
+    }
+  }
+  return { daily, contentDaily, source: items[0].data.source };
+}
+
+function normalizeSelected(x) {
+  if (Array.isArray(x)) return x;
+  if (typeof x === "string" && x) return [x];
+  return null;
+}
+
+/* ตั้ง ACCOUNTS + การเลือก แล้วคำนวณ DATA — default = เลือกทุกบัญชี (ภาพรวม) */
+function setAccounts(map, savedSelected) {
+  ACCOUNTS = map;
+  const saved = (normalizeSelected(savedSelected) || []).filter(id => map.has(id));
+  selectedIds = saved.length ? saved : [...map.keys()];
+  applySelection();
+}
+function applySelection() {
+  const items = selectedIds.map(id => ACCOUNTS.get(id)).filter(Boolean);
+  if (!items.length) { selectedIds = [...ACCOUNTS.keys()]; return applySelection(); }
+  DATA = mergeAccountData(items);
+}
+
+/* ชื่อกลุ่ม: ตั้งชื่อบัญชีเป็น "กลุ่ม / ชื่อ" แล้วเมนูจะมีปุ่มเลือกทั้งกลุ่มให้ */
+function groupOf(name) {
+  const i = name.indexOf("/");
+  return i > 0 ? name.slice(0, i).trim() : null;
+}
 
 /* ---------------- ข้อมูลตัวอย่าง ---------------- */
 
@@ -742,9 +841,7 @@ function applyPayload(js, source, savedSelected) {
       }
     }
     if (!map.size) return false;
-    ACCOUNTS = map;
-    selectedAcct = (savedSelected && map.has(savedSelected)) ? savedSelected : map.keys().next().value;
-    DATA = map.get(selectedAcct).data;
+    setAccounts(map, savedSelected);
     return true;
   }
   const d = hydrateRows(js);
@@ -1436,30 +1533,97 @@ for (const b of document.querySelectorAll(".range-btn")) {
   b.addEventListener("click", () => { rangeDays = Number(b.dataset.days); renderAll(); });
 }
 
-/* ---- ตัวสลับบัญชี ---- */
+/* ---- ตัวเลือกบัญชี: ทุกบัญชี / กลุ่ม / ติ๊กเลือกหลายบัญชี ---- */
+
+function acctBtnLabel() {
+  const n = ACCOUNTS.size, sel = selectedIds.length;
+  if (sel >= n) return "🗂 ทุกบัญชี (" + n + ")";
+  const names = selectedIds.map(id => ACCOUNTS.get(id).name);
+  /* ถ้าที่เลือกตรงกับทั้งกลุ่มพอดี แสดงชื่อกลุ่ม */
+  const gs = new Set(names.map(groupOf));
+  if (gs.size === 1 && !gs.has(null)) {
+    const g = [...gs][0];
+    const groupAll = [...ACCOUNTS.values()].filter(a => groupOf(a.name) === g);
+    if (groupAll.length === sel) return "🗂 " + g + " (" + sel + " บัญชี)";
+  }
+  if (sel === 1) return "🗂 " + names[0];
+  return "🗂 " + sel + " บัญชี: " + names[0] + " +" + (sel - 1);
+}
 
 function updateAcctSwitch() {
-  const wrap = document.getElementById("acctSwitch");
-  const sel = document.getElementById("acctSelect");
+  const wrap = document.getElementById("acctPicker");
   const show = ACCOUNTS && ACCOUNTS.size > 1 &&
     (DATA.source === "meta" || DATA.source === "file" || DATA.source === "url");
   wrap.hidden = !show;
   if (!show) return;
-  sel.replaceChildren();
-  for (const a of ACCOUNTS.values()) {
-    const opt = el("option", { value: a.id }, a.name);
-    sel.append(opt);
-  }
-  sel.value = selectedAcct;
+  document.getElementById("acctBtn").textContent = acctBtnLabel();
+  buildAcctMenu();
 }
 
-document.getElementById("acctSelect").addEventListener("change", ev => {
-  const a = ACCOUNTS && ACCOUNTS.get(ev.target.value);
-  if (!a) return;
-  selectedAcct = a.id;
-  DATA = a.data;
-  const s = readSettings(); s.selected = selectedAcct; writeSettings(s);
+function buildAcctMenu() {
+  const all = [...ACCOUNTS.values()];
+  const quick = document.getElementById("acctQuick");
+  quick.replaceChildren();
+
+  const allBtn = el("button", { class: "acct-quick", type: "button" }, "🗂 ทุกบัญชี (" + all.length + ")");
+  if (selectedIds.length >= all.length) allBtn.classList.add("q-active");
+  allBtn.addEventListener("click", () => { commitSelection(all.map(a => a.id)); });
+  quick.append(allBtn);
+
+  /* ปุ่มเลือกทั้งกลุ่ม — จากชื่อรูปแบบ "กลุ่ม / ชื่อบัญชี" */
+  const groups = new Map();
+  for (const a of all) {
+    const g = groupOf(a.name);
+    if (g) { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a.id); }
+  }
+  for (const [g, ids] of groups) {
+    if (ids.length < 2) continue;
+    const b = el("button", { class: "acct-quick", type: "button" }, "📁 " + g + " (" + ids.length + " บัญชี)");
+    if (selectedIds.length === ids.length && ids.every(id => selectedIds.includes(id))) b.classList.add("q-active");
+    b.addEventListener("click", () => { commitSelection(ids); });
+    quick.append(b);
+  }
+
+  const checks = document.getElementById("acctChecks");
+  checks.replaceChildren();
+  for (const a of all) {
+    const lb = el("label");
+    const cb = el("input", { type: "checkbox" });
+    cb.checked = selectedIds.includes(a.id);
+    cb.dataset.id = a.id;
+    lb.append(cb, document.createTextNode(a.name));
+    checks.append(lb);
+  }
+}
+
+function commitSelection(ids) {
+  if (!ids.length) return;
+  selectedIds = ids;
+  applySelection();
+  const s = readSettings(); s.selected = selectedIds; writeSettings(s);
+  closeAcctMenu();
   renderAll();
+}
+
+function closeAcctMenu() {
+  document.getElementById("acctMenu").hidden = true;
+  document.getElementById("acctBtn").setAttribute("aria-expanded", "false");
+}
+
+document.getElementById("acctBtn").addEventListener("click", () => {
+  const menu = document.getElementById("acctMenu");
+  menu.hidden = !menu.hidden;
+  document.getElementById("acctBtn").setAttribute("aria-expanded", String(!menu.hidden));
+  if (!menu.hidden) buildAcctMenu();
+});
+document.getElementById("acctOk").addEventListener("click", () => {
+  const ids = [...document.querySelectorAll("#acctChecks input:checked")].map(cb => cb.dataset.id);
+  if (!ids.length) { closeAcctMenu(); return; }
+  commitSelection(ids);
+});
+document.addEventListener("pointerdown", ev => {
+  const picker = document.getElementById("acctPicker");
+  if (!picker.hidden && !picker.contains(ev.target)) closeAcctMenu();
 });
 
 function toggleTable(btnId, tblId, chartSel) {
@@ -1510,10 +1674,8 @@ async function connectMeta(rawAccts, token, savedSelected) {
   document.querySelectorAll(".chart-wrap").forEach(n => n.classList.add("loading"));
   try {
     const { accounts, failed } = await loadAccounts(ids, token);
-    ACCOUNTS = accounts;
-    selectedAcct = (savedSelected && accounts.has(savedSelected)) ? savedSelected : accounts.keys().next().value;
-    DATA = accounts.get(selectedAcct).data;
-    writeSettings({ accts: ids.join(", "), token, useMeta: true, selected: selectedAcct });
+    setAccounts(accounts, savedSelected);
+    writeSettings({ accts: ids.join(", "), token, useMeta: true, selected: selectedIds });
     let msg = "ดึงข้อมูลสำเร็จ " + accounts.size + " บัญชี — อัปเดตล่าสุด " + new Date().toLocaleString("th-TH");
     if (failed.length) msg += " (ไม่สำเร็จ " + failed.length + " บัญชี: " + failed.map(f => f.id + " — " + f.error).join(" | ") + ")";
     setStatus(msg, failed.length > 0);
@@ -1531,7 +1693,7 @@ document.getElementById("connForm").addEventListener("submit", async ev => {
   const submit = document.getElementById("connSubmit");
   submit.disabled = true;
   try {
-    await connectMeta(rawAccts, token, selectedAcct);
+    await connectMeta(rawAccts, token, selectedIds);
   } catch (e) {
     let msg = "ดึงข้อมูลไม่สำเร็จ: " + (e && e.message ? e.message : e);
     if (e instanceof TypeError) {
@@ -1657,9 +1819,7 @@ function applyDatasets(entries, savedSelected) {
     while (map.has(id)) id += " ·";
     map.set(id, { id, name: id, data: it.data });
   });
-  ACCOUNTS = map;
-  selectedAcct = (savedSelected && map.has(savedSelected)) ? savedSelected : map.keys().next().value;
-  DATA = map.get(selectedAcct).data;
+  setAccounts(map, savedSelected);
   return true;
 }
 
@@ -1699,7 +1859,7 @@ document.getElementById("urlLoadBtn").addEventListener("click", async () => {
   const btn = document.getElementById("urlLoadBtn");
   btn.disabled = true;
   try {
-    await loadFromLinks(links, selectedAcct);
+    await loadFromLinks(links, selectedIds);
     renderAll();
   } catch (e) {
     setUrlStatus("โหลดไม่สำเร็จ: " + urlErrMsg(e), true);
