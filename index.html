@@ -153,7 +153,7 @@
     flex: 1 1 240px; min-width: 0;
     font: inherit; font-size: 12.5px; color: var(--ink);
     background: var(--page); border: 1px solid var(--border); border-radius: 8px;
-    padding: 6px 10px;
+    padding: 6px 10px; resize: vertical;
   }
   .url-input:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
   .conn-form .btn-primary, .csv-row .btn-primary {
@@ -416,9 +416,10 @@
         แชร์ให้เพื่อนได้โดยเติม <code>?data=ลิงก์</code> ต่อท้าย URL ของแดชบอร์ด
       </div>
       <div class="csv-row">
-        <input type="url" class="url-input" id="urlInput" spellcheck="false"
-          placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv">
+        <textarea class="url-input" id="urlInput" rows="2" spellcheck="false"
+          placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv&#10;หลายบัญชี: พิมพ์บรรทัดละบัญชีในรูปแบบ  ชื่อบัญชี | ลิงก์"></textarea>
         <button class="btn-primary" type="button" id="urlLoadBtn">โหลด</button>
+        <button class="btn-ghost" type="button" id="urlShareBtn" hidden>คัดลอกลิงก์แชร์</button>
         <button class="btn-ghost" type="button" id="urlClearBtn" hidden>เลิกใช้ลิงก์นี้</button>
       </div>
       <div class="conn-status" id="urlStatus" role="status"></div>
@@ -1440,7 +1441,8 @@ for (const b of document.querySelectorAll(".range-btn")) {
 function updateAcctSwitch() {
   const wrap = document.getElementById("acctSwitch");
   const sel = document.getElementById("acctSelect");
-  const show = ACCOUNTS && ACCOUNTS.size > 1 && (DATA.source === "meta" || DATA.source === "file");
+  const show = ACCOUNTS && ACCOUNTS.size > 1 &&
+    (DATA.source === "meta" || DATA.source === "file" || DATA.source === "url");
   wrap.hidden = !show;
   if (!show) return;
   sel.replaceChildren();
@@ -1595,29 +1597,92 @@ function setUrlStatus(msg, isErr) {
   n.classList.toggle("err", !!isErr);
 }
 
-async function loadFromUrl(url) {
-  setUrlStatus("กำลังโหลดข้อมูลจากลิงก์...");
-  const res = await fetch(url, { cache: "no-store" });
+/* หลายลิงก์ = หลายบัญชี: พิมพ์บรรทัดละลิงก์ ("ชื่อ | url" หรือ url เปล่า) แล้วสลับดูจาก dropdown */
+function parseLinkLines(raw) {
+  const links = [];
+  for (const line of raw.split(/\n+/)) {
+    const t = line.trim();
+    if (!t) continue;
+    const i = t.indexOf("|");
+    if (i >= 0) {
+      const url = t.slice(i + 1).trim();
+      if (url) links.push({ name: t.slice(0, i).trim() || null, url });
+    } else {
+      links.push({ name: null, url: t });
+    }
+  }
+  return links;
+}
+
+/* คืน [{name, payload:{daily, contentDaily}}] จากเนื้อหาที่ลิงก์ตอบกลับ */
+function datasetsFromPayload(js, fallbackName) {
+  if (js && js.version === 2 && Array.isArray(js.accounts)) {
+    return js.accounts.map(a => ({
+      name: a.name || a.id || fallbackName,
+      payload: { daily: a.daily || [], contentDaily: a.contentDaily || [] },
+    }));
+  }
+  if (js && Array.isArray(js.daily)) {
+    return [{ name: fallbackName, payload: { daily: js.daily, contentDaily: js.contentDaily || [] } }];
+  }
+  return [];
+}
+
+async function fetchLinkDatasets(link, idx) {
+  const res = await fetch(link.url, { cache: "no-store" });
   if (!res.ok) throw new Error("HTTP " + res.status);
   const text = await res.text();
   const t = text.trim();
-  const s = readSettings();
-  let payloadToCache, ok;
-  if (t.startsWith("{") || t.startsWith("[")) {
-    const js = JSON.parse(t);
-    ok = applyPayload(js, "url", s.selected);
-    payloadToCache = js;
-  } else {
-    const payload = importCsvText(text);
-    ok = applyPayload(payload, "url", null);
-    payloadToCache = payload;
+  const fallback = link.name || ("ชุดข้อมูลที่ " + (idx + 1));
+  if (t.startsWith("{") || t.startsWith("[")) return datasetsFromPayload(JSON.parse(t), fallback);
+  return [{ name: fallback, payload: importCsvText(text) }];
+}
+
+function applyDatasets(entries, savedSelected) {
+  const items = [];
+  for (const e of entries) {
+    if (!e || !e.payload) continue;
+    const d = hydrateRows(e.payload);
+    if (d) items.push({ name: e.name, data: { ...d, source: "url" } });
   }
-  if (!ok) throw new Error("รูปแบบข้อมูลในลิงก์ไม่ถูกต้อง");
+  if (!items.length) return false;
+  if (items.length === 1) {
+    ACCOUNTS = null;
+    DATA = items[0].data;
+    return true;
+  }
+  const map = new Map();
+  items.forEach((it, i) => {
+    let id = it.name || ("ชุดที่ " + (i + 1));
+    while (map.has(id)) id += " ·";
+    map.set(id, { id, name: id, data: it.data });
+  });
+  ACCOUNTS = map;
+  selectedAcct = (savedSelected && map.has(savedSelected)) ? savedSelected : map.keys().next().value;
+  DATA = map.get(selectedAcct).data;
+  return true;
+}
+
+async function loadFromLinks(links, savedSelected) {
+  setUrlStatus(links.length > 1 ? "กำลังโหลด " + links.length + " ลิงก์..." : "กำลังโหลดข้อมูลจากลิงก์...");
+  const results = await Promise.allSettled(links.map((l, i) => fetchLinkDatasets(l, i)));
+  const entries = [], failed = [];
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") entries.push(...r.value);
+    else failed.push({ url: links[i].url, error: r.reason && r.reason.message ? r.reason.message : String(r.reason) });
+  });
+  if (!entries.length) {
+    throw new Error(failed.length ? failed.map(f => f.error).join(" | ") : "ไม่พบข้อมูลในลิงก์");
+  }
+  if (!applyDatasets(entries, savedSelected)) throw new Error("รูปแบบข้อมูลในลิงก์ไม่ถูกต้อง");
   try {
-    localStorage.setItem(URL_KEY, JSON.stringify({ url, importedAt: new Date().toISOString(), payload: payloadToCache }));
+    localStorage.setItem(URL_KEY, JSON.stringify({ links, importedAt: new Date().toISOString(), entries }));
   } catch { /* ข้อมูลใหญ่เกิน localStorage — ใช้แบบไม่แคชต่อ */ }
   document.getElementById("urlClearBtn").hidden = false;
-  setUrlStatus("โหลดสำเร็จ — อัปเดตล่าสุด " + new Date().toLocaleString("th-TH"));
+  document.getElementById("urlShareBtn").hidden = false;
+  let msg = "โหลดสำเร็จ " + entries.length + " ชุดข้อมูล — อัปเดตล่าสุด " + new Date().toLocaleString("th-TH");
+  if (failed.length) msg += " (พลาด " + failed.length + " ลิงก์: " + failed.map(f => f.error).join(" | ") + ")";
+  setUrlStatus(msg, failed.length > 0);
 }
 
 function urlErrMsg(e) {
@@ -1629,12 +1694,12 @@ function urlErrMsg(e) {
 }
 
 document.getElementById("urlLoadBtn").addEventListener("click", async () => {
-  const url = document.getElementById("urlInput").value.trim();
-  if (!url) { setUrlStatus("วางลิงก์ก่อน", true); return; }
+  const links = parseLinkLines(document.getElementById("urlInput").value);
+  if (!links.length) { setUrlStatus("วางลิงก์ก่อน", true); return; }
   const btn = document.getElementById("urlLoadBtn");
   btn.disabled = true;
   try {
-    await loadFromUrl(url);
+    await loadFromLinks(links, selectedAcct);
     renderAll();
   } catch (e) {
     setUrlStatus("โหลดไม่สำเร็จ: " + urlErrMsg(e), true);
@@ -1643,9 +1708,25 @@ document.getElementById("urlLoadBtn").addEventListener("click", async () => {
   }
 });
 
+document.getElementById("urlShareBtn").addEventListener("click", async () => {
+  const links = parseLinkLines(document.getElementById("urlInput").value);
+  if (!links.length) return;
+  const value = (links.length === 1 && !links[0].name)
+    ? links[0].url
+    : JSON.stringify(links);
+  const shareUrl = location.origin + location.pathname + "?data=" + encodeURIComponent(value);
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    setUrlStatus("คัดลอกลิงก์แชร์แล้ว — ส่งให้เพื่อนเปิดได้เลย");
+  } catch {
+    setUrlStatus("คัดลอกอัตโนมัติไม่ได้ — copy เองจากนี่: " + shareUrl, true);
+  }
+});
+
 document.getElementById("urlClearBtn").addEventListener("click", () => {
   try { localStorage.removeItem(URL_KEY); } catch {}
   document.getElementById("urlClearBtn").hidden = true;
+  document.getElementById("urlShareBtn").hidden = true;
   document.getElementById("urlInput").value = "";
   DATA = sampleData(); ACCOUNTS = null;
   setUrlStatus("เลิกใช้ลิงก์แล้ว — กลับมาใช้ข้อมูลตัวอย่าง");
@@ -1737,14 +1818,29 @@ async function init() {
   let savedUrlRec = null;
   try { savedUrlRec = JSON.parse(localStorage.getItem(URL_KEY)); } catch {}
   const qsData = new URLSearchParams(location.search).get("data");
-  const dataUrl = qsData || (savedUrlRec && savedUrlRec.url);
-  if (!DATA && dataUrl) {
-    document.getElementById("urlInput").value = dataUrl;
+  let links = null;
+  if (qsData) {
+    const t = qsData.trim();
+    if (t.startsWith("[")) {
+      try {
+        const arr = JSON.parse(t);
+        if (Array.isArray(arr)) links = arr.filter(l => l && l.url).map(l => ({ name: l.name || null, url: l.url }));
+      } catch { /* ไม่ใช่ JSON — ใช้เป็น URL เดี่ยวด้านล่าง */ }
+    }
+    if (!links) links = [{ name: null, url: t }];
+  } else if (savedUrlRec) {
+    links = savedUrlRec.links ||
+      (savedUrlRec.url ? [{ name: null, url: savedUrlRec.url }] : null);  /* รูปแบบเก่า (ลิงก์เดียว) */
+  }
+  if (!DATA && links && links.length) {
+    document.getElementById("urlInput").value =
+      links.map(l => l.name ? l.name + " | " + l.url : l.url).join("\n");
     try {
-      await loadFromUrl(dataUrl);
+      await loadFromLinks(links, s.selected);
     } catch (e) {
-      if (savedUrlRec && savedUrlRec.payload && savedUrlRec.url === dataUrl &&
-          applyPayload(savedUrlRec.payload, "url", s.selected)) {
+      const cached = savedUrlRec &&
+        (savedUrlRec.entries || (savedUrlRec.payload ? [{ name: null, payload: savedUrlRec.payload }] : null));
+      if (cached && applyDatasets(cached, s.selected)) {
         document.getElementById("urlClearBtn").hidden = false;
         setUrlStatus("โหลดลิงก์ไม่สำเร็จ (" + urlErrMsg(e) + ") — แสดงข้อมูลล่าสุดที่เคยโหลดไว้ " +
           new Date(savedUrlRec.importedAt).toLocaleString("th-TH"), true);
