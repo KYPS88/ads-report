@@ -171,6 +171,14 @@
     background: var(--series-1); border: 1px solid var(--series-1); border-radius: 8px;
     padding: 8px; cursor: pointer;
   }
+  .camp-tools { display: flex; gap: 8px; }
+  .camp-tool {
+    flex: 1; font: inherit; font-size: 12.5px; color: var(--ink-2);
+    background: none; border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px; cursor: pointer;
+  }
+  .camp-tool:hover { background: var(--chip-bg); }
+  .camp-tool:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
 
   /* ---- date range picker ---- */
   .range-picker { position: relative; display: inline-flex; min-width: 0; }
@@ -490,6 +498,10 @@
         <div class="acct-quick-list" id="campQuick"></div>
         <div class="acct-sep">เลือกเองหลายแคมเปญ</div>
         <div class="acct-checks" id="campChecks"></div>
+        <div class="camp-tools">
+          <button class="camp-tool" id="campAllBtn" type="button">ติ๊กทั้งหมด</button>
+          <button class="camp-tool" id="campClearBtn" type="button">ล้างติ๊ก</button>
+        </div>
         <button class="btn-primary acct-ok" id="campOk">ตกลง</button>
       </div>
     </span>
@@ -2302,6 +2314,12 @@ document.getElementById("campBtn").addEventListener("click", () => {
   menu.hidden = !menu.hidden;
   document.getElementById("campBtn").setAttribute("aria-expanded", String(!menu.hidden));
   if (!menu.hidden) buildCampMenu(campNames());
+});
+document.getElementById("campAllBtn").addEventListener("click", () => {
+  document.querySelectorAll("#campChecks input").forEach(cb => { cb.checked = true; });
+});
+document.getElementById("campClearBtn").addEventListener("click", () => {
+  document.querySelectorAll("#campChecks input").forEach(cb => { cb.checked = false; });
 });
 document.getElementById("campOk").addEventListener("click", () => {
   const names = campNames();
