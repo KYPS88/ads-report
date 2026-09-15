@@ -406,6 +406,9 @@
   #reportRoot thead th { font-weight: 600; font-size: 7.7pt; color: #fff; background: #141c25; border-bottom: none; }
   #reportRoot tbody tr:nth-child(even) { background: #f4f7fa; }
   #reportRoot tr.rp-tot td { font-weight: 700; color: #141c25; background: #eaeff4; }
+  #reportRoot table.rp-wide { font-size: 7.3pt; }
+  #reportRoot table.rp-wide th, #reportRoot table.rp-wide td { padding: 4px 4.5px; }
+  #reportRoot table.rp-wide th:first-child, #reportRoot table.rp-wide td:first-child { white-space: normal; max-width: 34mm; }
   .rp-lines { border: 1px solid #dfe5ec; border-left: 3px solid #141c25; padding: 8px 12px; font-size: 8.8pt; }
   .rp-lines ol { margin: 0; padding-left: 18px; }
   .rp-lines li { margin: 2.5px 0; }
@@ -699,7 +702,15 @@ function rangeLabel() {
   return p ? p[1] : "";
 }
 
-const METRIC_FIELDS = ["spend", "impressions", "reach", "clicks", "conversations", "purchases", "revenue"];
+const METRIC_FIELDS = ["spend", "impressions", "reach", "clicks", "conversations", "connections", "purchases", "revenue"];
+
+/* "การเชื่อมต่อผ่านข้อความใหม่" (New messaging connections) — คนละตัวกับการเริ่มสนทนา */
+const CONN_ACTION_TYPES = ["onsite_conversion.total_messaging_connection"];
+
+/* มีข้อมูลการเชื่อมต่อใหม่ให้โชว์ไหม (แหล่งข้อมูลเก่า/CSV บางไฟล์ไม่มีคอลัมน์นี้) */
+function hasConnections() {
+  return !!DATA && (DATA.daily.some(r => r.connections > 0) || DATA.contentDaily.some(r => r.connections > 0));
+}
 
 /* รวมข้อมูลหลายบัญชีเป็นชุดเดียว: ยอดรายวันบวกกันตามวันที่,
    รายคอนเท้นต์ต่อท้ายกันโดยขึ้นชื่อบัญชีนำหน้า (กันชื่อโฆษณาซ้ำข้ามบัญชี) */
@@ -712,7 +723,7 @@ function mergeAccountData(items) {
       const k = r.date.getTime();
       let d = dayMap.get(k);
       if (!d) {
-        d = { date: r.date, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, purchases: 0, revenue: 0 };
+        d = { date: r.date, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, connections: 0, purchases: 0, revenue: 0 };
         dayMap.set(k, d);
       }
       for (const f of METRIC_FIELDS) d[f] += r[f];
@@ -726,7 +737,7 @@ function mergeAccountData(items) {
     const cur = new Date(sorted[0].date), last = sorted[sorted.length - 1].date;
     while (cur <= last) {
       daily.push(byKey.get(cur.toDateString()) ||
-        { date: new Date(cur), spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, purchases: 0, revenue: 0 });
+        { date: new Date(cur), spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, connections: 0, purchases: 0, revenue: 0 });
       cur.setDate(cur.getDate() + 1);
     }
   }
@@ -803,9 +814,10 @@ function sampleData() {
     const reach = Math.round(impressions * (0.6 + rng() * 0.14));
     const clicks = Math.round(impressions * (0.012 + rng() * 0.008));
     const conversations = Math.round(clicks * (0.18 + rng() * 0.1));
+    const connections = Math.round(conversations * (1.05 + rng() * 0.25));
     const purchases = Math.round(conversations * (0.1 + rng() * 0.08));
     const revenue = purchases === 0 ? 0 : Math.round(purchases * (520 + rng() * 180));
-    daily.push({ date: d, spend, impressions, reach, clicks, conversations, purchases, revenue });
+    daily.push({ date: d, spend, impressions, reach, clicks, conversations, connections, purchases, revenue });
   }
 
   const wBase = SAMPLE_CONTENT.map(c => c.w);
@@ -818,13 +830,14 @@ function sampleData() {
     const reach = distribute(day.reach, wBase);
     const clicks = distribute(day.clicks, wBase);
     const conversations = distribute(day.conversations, wMsg);
+    const connections = distribute(day.connections, wMsg);
     const purchases = distribute(day.purchases, wPur);
     const revenue = distribute(day.revenue, wPur);
     SAMPLE_CONTENT.forEach((c, i) => {
       contentDaily.push({
         date: day.date, name: c.name, type: c.type,
         spend: spend[i], impressions: impressions[i], reach: reach[i], clicks: clicks[i],
-        conversations: conversations[i], purchases: purchases[i], revenue: revenue[i],
+        conversations: conversations[i], connections: connections[i], purchases: purchases[i], revenue: revenue[i],
       });
     });
   }
@@ -856,6 +869,7 @@ function mapInsightRow(r) {
     reach: Number(r.reach || 0),
     clicks: Number(r.clicks || 0),
     conversations: pickAction(r.actions, MSG_ACTION_TYPES),
+    connections: pickAction(r.actions, CONN_ACTION_TYPES),
     purchases: pickAction(r.actions, PURCHASE_ACTION_TYPES),
     revenue: Math.round(pickAction(r.action_values, PURCHASE_ACTION_TYPES)),
   };
@@ -918,7 +932,7 @@ async function loadFromMeta(acct, token) {
   for (let i = ACCOUNT_DAYS - 1; i >= 0; i--) {
     const d = new Date(today); d.setDate(d.getDate() - i);
     daily.push(byDate.get(isoDate(d)) ||
-      { date: d, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, purchases: 0, revenue: 0 });
+      { date: d, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, connections: 0, purchases: 0, revenue: 0 });
   }
 
   const contentDaily = adRows.map(r => ({
@@ -961,7 +975,7 @@ function hydrateRows(js) {
   const row = r => ({
     date: parseIso(r.date), spend: num(r.spend), impressions: num(r.impressions),
     reach: num(r.reach), clicks: num(r.clicks), conversations: num(r.conversations),
-    purchases: num(r.purchases), revenue: num(r.revenue),
+    connections: num(r.connections), purchases: num(r.purchases), revenue: num(r.revenue),
   });
   return {
     daily: js.daily.map(row),
@@ -1099,6 +1113,7 @@ function findCsvColumns(headers) {
       return i;
     })(),
     conversations: idx(x => (x.includes("การสนทนา") || x.includes("messaging conversation")) && noCost(x)),
+    connections: idx(x => (x.includes("การเชื่อมต่อ") || x.includes("messaging connection")) && noCost(x)),
     purchases: idx(x => /ซื้อ|purchase/.test(x) && !/มูลค่า|value/.test(x) && noCost(x)),
     revenue: idx(x => /ซื้อ|purchase/.test(x) && /มูลค่า|value/.test(x)),
   };
@@ -1135,12 +1150,13 @@ function importCsvText(text) {
       reach: Math.round(csvNum(get(r, col.reach))),
       clicks: Math.round(csvNum(get(r, col.clicks))),
       conversations: Math.round(csvNum(get(r, col.conversations))),
+      connections: Math.round(csvNum(get(r, col.connections))),
       purchases: Math.round(csvNum(get(r, col.purchases))),
       revenue: Math.round(csvNum(get(r, col.revenue))),
     };
     let d = dayMap.get(date);
-    if (!d) { d = { date, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, purchases: 0, revenue: 0 }; dayMap.set(date, d); }
-    for (const k of ["spend", "impressions", "reach", "clicks", "conversations", "purchases", "revenue"]) d[k] += rec[k];
+    if (!d) { d = { date, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, connections: 0, purchases: 0, revenue: 0 }; dayMap.set(date, d); }
+    for (const k of METRIC_FIELDS) d[k] += rec[k];
     const name = String(get(r, col.adName) || "").trim();
     if (name) contentDaily.push({ ...rec, date, name, type: "" });
   }
@@ -1153,7 +1169,7 @@ function importCsvText(text) {
   while (cur <= last) {
     const key = cur.getFullYear() + "-" + String(cur.getMonth() + 1).padStart(2, "0") + "-" + String(cur.getDate()).padStart(2, "0");
     daily.push(dayMap.get(key) ||
-      { date: key, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, purchases: 0, revenue: 0 });
+      { date: key, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, connections: 0, purchases: 0, revenue: 0 });
     cur.setDate(cur.getDate() + 1);
   }
   return { daily, contentDaily };
@@ -1185,7 +1201,7 @@ function currentRows() {
   const out = [];
   for (let d = new Date(a), i = 0; d <= b && i < 366; d = shiftDays(d, 1), i++)
     out.push({ date: new Date(d), spend: 0, impressions: 0, reach: 0, clicks: 0,
-               conversations: 0, purchases: 0, revenue: 0 });
+               conversations: 0, connections: 0, purchases: 0, revenue: 0 });
   out.isEmptyRange = true;
   return out;
 }
@@ -1492,16 +1508,19 @@ function renderMsgChart() {
   }
 
   /* table view */
+  const showConn = hasConnections();
   const tblHost = document.getElementById("msgTable");
   const table = el("table");
   const trh = el("tr");
-  for (const h of ["วันที่", "คนทักแชท", "คลิก", "ต้นทุน/ข้อความ (฿)"]) trh.append(el("th", null, h));
+  for (const h of ["วันที่", "คนทักแชท", ...(showConn ? ["เชื่อมต่อใหม่"] : []), "คลิก", "ต้นทุน/ข้อความ (฿)"])
+    trh.append(el("th", null, h));
   const thead = el("thead"); thead.append(trh); table.append(thead);
   const tbody = el("tbody");
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i], tr = el("tr");
     tr.append(el("td", null, fmtDateShort.format(r.date)));
     tr.append(el("td", null, r.conversations.toLocaleString("th-TH")));
+    if (showConn) tr.append(el("td", null, (r.connections || 0).toLocaleString("th-TH")));
     tr.append(el("td", null, r.clicks.toLocaleString("th-TH")));
     tr.append(el("td", null, r.conversations ? (r.spend / r.conversations).toFixed(1) : "—"));
     tbody.append(tr);
@@ -1523,11 +1542,12 @@ function contentItems() {
     let it = byName.get(r.name);
     if (!it) {
       it = { name: r.name, type: r.type, spend: 0, impressions: 0, reach: 0, clicks: 0,
-             conversations: 0, purchases: 0, revenue: 0 };
+             conversations: 0, connections: 0, purchases: 0, revenue: 0 };
       byName.set(r.name, it);
     }
     it.spend += r.spend; it.impressions += r.impressions; it.reach += r.reach;
     it.clicks += r.clicks; it.conversations += r.conversations;
+    it.connections += (r.connections || 0);
     it.purchases += r.purchases; it.revenue += r.revenue;
   }
   return [...byName.values()].sort((a, b) => b.revenue - a.revenue || b.spend - a.spend);
@@ -1569,25 +1589,37 @@ function renderContent() {
     barsHost.append(b);
   }
 
-  /* full table */
+  /* full table — ตัวชี้วัดครบชุดแบบ Ads Manager (คำนวณจากข้อมูลรายวัน) */
+  const showConn = hasConnections();
+  const ratio = (a, b, dec) => b > 0 ? (a / b).toFixed(dec) : "—";
+  const pct = (a, b) => b > 0 ? (a / b * 100).toFixed(2) + "%" : "—";
   const tblHost = document.getElementById("contentTable");
   const table = el("table");
   const trh = el("tr");
-  for (const h of ["คอนเท้นต์", "ประเภท", "เข้าถึง", "คลิก", "ทักแชท", "ออเดอร์", "ค่าโฆษณา (฿)", "ยอดขาย (฿)", "ROAS"])
-    trh.append(el("th", null, h));
+  const heads = ["คอนเท้นต์", "ประเภท", "แสดงผล", "เข้าถึง", "ความถี่", "คลิก", "CTR", "CPC (฿)",
+    "ทักแชท", "฿/ทัก", ...(showConn ? ["เชื่อมต่อใหม่"] : []),
+    "ออเดอร์", "฿/ออเดอร์", "ค่าโฆษณา (฿)", "ยอดขาย (฿)", "ROAS"];
+  for (const h of heads) trh.append(el("th", null, h));
   const thead = el("thead"); thead.append(trh); table.append(thead);
   const tbody = el("tbody");
   for (const it of items) {
     const tr = el("tr");
     tr.append(el("td", null, it.name));
     tr.append(el("td", null, it.type || "—"));
+    tr.append(el("td", null, it.impressions.toLocaleString("th-TH")));
     tr.append(el("td", null, it.reach.toLocaleString("th-TH")));
+    tr.append(el("td", null, ratio(it.impressions, it.reach, 2)));
     tr.append(el("td", null, it.clicks.toLocaleString("th-TH")));
+    tr.append(el("td", null, pct(it.clicks, it.impressions)));
+    tr.append(el("td", null, ratio(it.spend, it.clicks, 2)));
     tr.append(el("td", null, it.conversations.toLocaleString("th-TH")));
+    tr.append(el("td", null, ratio(it.spend, it.conversations, 2)));
+    if (showConn) tr.append(el("td", null, it.connections.toLocaleString("th-TH")));
     tr.append(el("td", null, it.purchases.toLocaleString("th-TH")));
+    tr.append(el("td", null, ratio(it.spend, it.purchases, 2)));
     tr.append(el("td", null, it.spend.toLocaleString("th-TH")));
     tr.append(el("td", null, it.revenue.toLocaleString("th-TH")));
-    tr.append(el("td", null, it.spend ? (it.revenue / it.spend).toFixed(2) : "—"));
+    tr.append(el("td", null, ratio(it.revenue, it.spend, 2)));
     tbody.append(tr);
   }
   trh.children[0].style.textAlign = "left";
@@ -1842,14 +1874,19 @@ function buildReport() {
   ).join("") + `</div></section>`;
 
   /* ---- ตารางสรุปรวม ---- */
+  const showConn = hasConnections();
+  const freq = rpDiv(t.impressions, t.reach);
   const sumRows = [
     ["การแสดงผล (Impressions)", rpN(t.impressions)], ["การเข้าถึง (Reach)", rpN(t.reach)],
+    ["ความถี่ (Frequency)", Number.isFinite(freq) ? freq.toFixed(2) : "—"], ["CPM (ต้นทุนต่อพันการแสดงผล)", rpB(cpm, 2)],
     ["คลิกลิงก์", rpN(t.clicks)], ["CTR (คลิก ÷ การแสดงผล)", rpPct(ctr, 2)],
-    ["CPC (ต้นทุนต่อคลิก)", rpB(cpc, 2)], ["CPM (ต้นทุนต่อพันการแสดงผล)", rpB(cpm, 2)],
-    ["คนทักแชทใหม่", rpN(t.conversations)], ["ต้นทุนต่อข้อความ", rpB(costMsg, 2)],
-    ["อัตราคลิก → ทักแชท", rpPct(msgRate)], ["ออเดอร์", rpN(t.purchases)],
-    ["อัตราปิดการขายจากแชท", rpPct(closeRate)], ["ต้นทุนต่อออเดอร์", rpB(costPur, 2)],
-    ["ยอดขาย", rpB(t.revenue)], ["ROAS (ยอดขาย ÷ ค่าโฆษณา)", Number.isFinite(roas) ? roas.toFixed(2) : "—"],
+    ["CPC (ต้นทุนต่อคลิก)", rpB(cpc, 2)], ["อัตราคลิก → ทักแชท", rpPct(msgRate)],
+    ["คนทักแชทใหม่", rpN(t.conversations)], ["ต้นทุนต่อข้อความ (Cost per result)", rpB(costMsg, 2)],
+    ...(showConn ? [["การเชื่อมต่อผ่านข้อความใหม่", rpN(t.connections)],
+                    ["ต้นทุนต่อการเชื่อมต่อใหม่", rpB(rpDiv(t.spend, t.connections), 2)]] : []),
+    ["ออเดอร์ (Purchases)", rpN(t.purchases)], ["ต้นทุนต่อออเดอร์ (Cost per purchase)", rpB(costPur, 2)],
+    ["อัตราปิดการขายจากแชท", rpPct(closeRate)], ["มูลค่าเฉลี่ยต่อออเดอร์", rpB(aov, 0)],
+    ["มูลค่าคอนเวอร์ชั่นจากการซื้อ", rpB(t.revenue)], ["ROAS (ยอดขาย ÷ ค่าโฆษณา)", Number.isFinite(roas) ? roas.toFixed(2) : "—"],
   ];
   h += `<section class="rp-sec"><h2>สรุปภาพรวมทั้งบัญชี</h2><table><tbody>`;
   for (let i = 0; i < sumRows.length; i += 2) {
@@ -1895,21 +1932,31 @@ function buildReport() {
   /* ---- ตารางรายคอนเท้นต์ ---- */
   if (items.length) {
     const top = items.slice(0, 24);
-    h += `<section class="rp-sec rp-flow"><h2>ผลลัพธ์รายคอนเท้นต์/โฆษณา</h2><table><thead><tr>` +
-      ["คอนเท้นต์", "ค่าโฆษณา", "แสดงผล", "คลิก", "CTR", "CPC", "ทักแชท", "฿/ทัก", "ออเดอร์", "ยอดขาย", "ROAS"]
+    const fx = v => Number.isFinite(v) ? v.toFixed(2) : "—";
+    h += `<section class="rp-sec rp-flow"><h2>ผลลัพธ์รายคอนเท้นต์/โฆษณา</h2><table class="rp-wide"><thead><tr>` +
+      ["คอนเท้นต์", "ค่าโฆษณา", "แสดงผล", "เข้าถึง", "ความถี่", "คลิก", "CTR", "CPC", "ทักแชท", "฿/ทัก",
+        ...(showConn ? ["เชื่อมต่อใหม่"] : []), "ออเดอร์", "฿/ออเดอร์", "ยอดขาย", "ROAS"]
         .map(x => `<th>${x}</th>`).join("") + `</tr></thead><tbody>`;
     for (const it of top) {
       h += `<tr><td>${rpEsc(it.name)}</td><td>${rpN(it.spend)}</td><td>${rpN(it.impressions)}</td>` +
+        `<td>${rpN(it.reach)}</td><td>${fx(rpDiv(it.impressions, it.reach))}</td>` +
         `<td>${rpN(it.clicks)}</td><td>${rpPct(rpDiv(it.clicks, it.impressions), 2)}</td>` +
         `<td>${rpN(rpDiv(it.spend, it.clicks), 2)}</td><td>${rpN(it.conversations)}</td>` +
-        `<td>${rpN(rpDiv(it.spend, it.conversations), 2)}</td><td>${rpN(it.purchases)}</td>` +
-        `<td>${rpN(it.revenue)}</td><td>${Number.isFinite(rpDiv(it.revenue, it.spend)) ? rpDiv(it.revenue, it.spend).toFixed(2) : "—"}</td></tr>`;
+        `<td>${rpN(rpDiv(it.spend, it.conversations), 2)}</td>` +
+        (showConn ? `<td>${rpN(it.connections)}</td>` : "") +
+        `<td>${rpN(it.purchases)}</td><td>${rpN(rpDiv(it.spend, it.purchases), 2)}</td>` +
+        `<td>${rpN(it.revenue)}</td><td>${fx(rpDiv(it.revenue, it.spend))}</td></tr>`;
     }
     h += `<tr class="rp-tot"><td>รวม${items.length > top.length ? ` (แสดง ${top.length} จาก ${items.length})` : ""}</td>` +
-      `<td>${rpN(t.spend)}</td><td>${rpN(t.impressions)}</td><td>${rpN(t.clicks)}</td><td>${rpPct(ctr, 2)}</td>` +
+      `<td>${rpN(t.spend)}</td><td>${rpN(t.impressions)}</td><td>${rpN(t.reach)}</td><td>${fx(freq)}</td>` +
+      `<td>${rpN(t.clicks)}</td><td>${rpPct(ctr, 2)}</td>` +
       `<td>${rpN(cpc, 2)}</td><td>${rpN(t.conversations)}</td><td>${rpN(costMsg, 2)}</td>` +
-      `<td>${rpN(t.purchases)}</td><td>${rpN(t.revenue)}</td><td>${Number.isFinite(roas) ? roas.toFixed(2) : "—"}</td></tr>`;
-    h += `</tbody></table></section>`;
+      (showConn ? `<td>${rpN(t.connections)}</td>` : "") +
+      `<td>${rpN(t.purchases)}</td><td>${rpN(costPur, 2)}</td>` +
+      `<td>${rpN(t.revenue)}</td><td>${fx(roas)}</td></tr>`;
+    h += `</tbody></table>` +
+      `<div class="rp-note">เข้าถึง/ความถี่ในตารางนี้รวมจากยอดรายวัน จึงเป็นค่าโดยประมาณ (คนเดิมที่เห็นโฆษณาข้ามวันถูกนับซ้ำ) — ` +
+      `ตัวเลขทางการดูใน Ads Manager</div></section>`;
   }
 
   /* ---- กราฟเปรียบเทียบ ---- */
