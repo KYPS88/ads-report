@@ -37,6 +37,8 @@ const PURCHASE_ACTION_TYPES = [
   "onsite_conversion.purchase",
   "offsite_conversion.fb_pixel_purchase",
 ];
+/* "การเชื่อมต่อผ่านข้อความใหม่" (New messaging connections) — แยกจากการเริ่มสนทนา */
+const CONN_ACTION_TYPES = ["onsite_conversion.total_messaging_connection"];
 
 const rawIds = process.env.META_AD_ACCOUNT_IDS || process.env.META_AD_ACCOUNT_ID || "";
 const token = process.env.META_ACCESS_TOKEN || "";
@@ -73,6 +75,7 @@ function mapRow(r) {
     reach: Number(r.reach || 0),
     clicks: Number(r.clicks || 0),
     conversations: pickAction(r.actions, MSG_ACTION_TYPES),
+    connections: pickAction(r.actions, CONN_ACTION_TYPES),
     purchases: pickAction(r.actions, PURCHASE_ACTION_TYPES),
     revenue: Math.round(pickAction(r.action_values, PURCHASE_ACTION_TYPES)),
   };
@@ -123,7 +126,7 @@ async function fetchAccount(acct) {
     const d = new Date(today); d.setDate(d.getDate() - i);
     const key = isoDate(d);
     daily.push(byDate.get(key) ||
-      { date: key, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, purchases: 0, revenue: 0 });
+      { date: key, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, connections: 0, purchases: 0, revenue: 0 });
   }
   const contentDaily = adRows.map(r => ({ ...mapRow(r), name: r.ad_name || "(ไม่มีชื่อ)", type: "" }));
   return { id: acct, name, daily, contentDaily };
