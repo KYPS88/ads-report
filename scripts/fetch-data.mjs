@@ -117,7 +117,7 @@ async function fetchAccount(acct) {
 
   console.error(`[${acct}] ดึงข้อมูลรายวันระดับโฆษณา (${AD_DAYS} วัน)...`);
   const adRows = await fbFetchAll(`${base}?${common}` +
-    `&time_range=${timeRange(AD_DAYS)}&level=ad&fields=ad_name,spend,impressions,reach,clicks,actions,action_values`);
+    `&time_range=${timeRange(AD_DAYS)}&level=ad&fields=ad_name,campaign_name,spend,impressions,reach,clicks,actions,action_values`);
 
   /* เติมวันที่ไม่มีข้อมูลด้วยศูนย์ ให้กราฟต่อเนื่อง */
   const byDate = new Map(accountRows.map(r => [r.date_start, mapRow(r)]));
@@ -128,7 +128,8 @@ async function fetchAccount(acct) {
     daily.push(byDate.get(key) ||
       { date: key, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, connections: 0, purchases: 0, revenue: 0 });
   }
-  const contentDaily = adRows.map(r => ({ ...mapRow(r), name: r.ad_name || "(ไม่มีชื่อ)", type: "" }));
+  const contentDaily = adRows.map(r =>
+    ({ ...mapRow(r), name: r.ad_name || "(ไม่มีชื่อ)", campaign: r.campaign_name || "", type: "" }));
   return { id: acct, name, daily, contentDaily };
 }
 

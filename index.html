@@ -484,6 +484,7 @@
         <button class="btn-primary acct-ok" id="acctOk">ตกลง</button>
       </div>
     </span>
+    <select class="funnel-select" id="campSelect" hidden aria-label="เลือกแคมเปญ" style="margin-left:10px; max-width:260px"></select>
     <span class="spacer"></span>
     <button class="connect-btn" id="reportBtn">📄 ดาวน์โหลดรายงาน</button>
     <button class="connect-btn" id="connToggle" aria-expanded="false" aria-controls="connPanel">เชื่อมต่อ Meta API</button>
@@ -721,6 +722,47 @@ function hasConnections() {
   return !!DATA && (DATA.daily.some(r => r.connections > 0) || DATA.contentDaily.some(r => r.connections > 0));
 }
 
+/* ---- ฟิลเตอร์ระดับแคมเปญ: เลือกแล้วทั้งหน้าคิดเฉพาะโฆษณาในแคมเปญนั้น ---- */
+
+let campaignSel = "__all__";
+
+/* ยอดรายวันของแคมเปญที่เลือก สร้างจากแถวรายโฆษณา (เติมวันว่างด้วยศูนย์) */
+function buildCampaignDaily() {
+  const m = new Map();
+  for (const r of DATA.contentDaily) {
+    if ((r.campaign || "") !== campaignSel) continue;
+    const k = r.date.getTime();
+    let d = m.get(k);
+    if (!d) {
+      d = { date: r.date, spend: 0, impressions: 0, reach: 0, clicks: 0,
+            conversations: 0, connections: 0, purchases: 0, revenue: 0 };
+      m.set(k, d);
+    }
+    for (const f of METRIC_FIELDS) d[f] += (r[f] || 0);
+  }
+  const sorted = [...m.values()].sort((a, b) => a.date - b.date);
+  const out = [];
+  if (sorted.length) {
+    const byKey = new Map(sorted.map(r => [r.date.toDateString(), r]));
+    for (let cur = new Date(sorted[0].date); cur <= sorted[sorted.length - 1].date; cur.setDate(cur.getDate() + 1)) {
+      out.push(byKey.get(cur.toDateString()) ||
+        { date: new Date(cur), spend: 0, impressions: 0, reach: 0, clicks: 0,
+          conversations: 0, connections: 0, purchases: 0, revenue: 0 });
+    }
+  }
+  return out;
+}
+
+/* แถวรายวันที่ใช้ทั้งหน้า — cache ไว้ให้ object เดิมคงที่ระหว่างการเรนเดอร์ */
+let _campCache = { data: null, sel: null, daily: null };
+function baseDaily() {
+  if (campaignSel === "__all__") return DATA.daily;
+  if (_campCache.data !== DATA || _campCache.sel !== campaignSel) {
+    _campCache = { data: DATA, sel: campaignSel, daily: buildCampaignDaily() };
+  }
+  return _campCache.daily;
+}
+
 /* รวมข้อมูลหลายบัญชีเป็นชุดเดียว: ยอดรายวันบวกกันตามวันที่,
    รายคอนเท้นต์ต่อท้ายกันโดยขึ้นชื่อบัญชีนำหน้า (กันชื่อโฆษณาซ้ำข้ามบัญชี) */
 function mergeAccountData(items) {
@@ -790,14 +832,14 @@ function mulberry32(a) {
 }
 
 const SAMPLE_CONTENT = [
-  { name: "วิดีโอรีวิวจากลูกค้าจริง",          type: "วิดีโอ",    w: 0.24, msg: 1.30, cvr: 1.30 },
-  { name: "ภาพชุดโปรโมชั่นส่งฟรี",             type: "รูปภาพ",   w: 0.17, msg: 1.10, cvr: 1.05 },
-  { name: "วิดีโอสาธิตวิธีใช้สินค้า",           type: "วิดีโอ",    w: 0.15, msg: 0.95, cvr: 1.10 },
-  { name: "Carousel สินค้าขายดี 5 อันดับ",      type: "Carousel", w: 0.13, msg: 0.90, cvr: 0.95 },
-  { name: "ภาพเดี่ยวสินค้าใหม่",               type: "รูปภาพ",   w: 0.11, msg: 0.85, cvr: 0.80 },
-  { name: "วิดีโอเบื้องหลังการผลิต",            type: "วิดีโอ",    w: 0.09, msg: 0.70, cvr: 0.75 },
-  { name: "ภาพคำถามที่พบบ่อย",                type: "รูปภาพ",   w: 0.06, msg: 1.05, cvr: 0.70 },
-  { name: "โพสต์กิจกรรมแจกของรางวัล",          type: "รูปภาพ",   w: 0.05, msg: 1.40, cvr: 0.40 },
+  { name: "วิดีโอรีวิวจากลูกค้าจริง",          type: "วิดีโอ",    camp: "แคมเปญยอดขาย",     w: 0.24, msg: 1.30, cvr: 1.30 },
+  { name: "ภาพชุดโปรโมชั่นส่งฟรี",             type: "รูปภาพ",   camp: "แคมเปญยอดขาย",     w: 0.17, msg: 1.10, cvr: 1.05 },
+  { name: "วิดีโอสาธิตวิธีใช้สินค้า",           type: "วิดีโอ",    camp: "แคมเปญข้อความ",    w: 0.15, msg: 0.95, cvr: 1.10 },
+  { name: "Carousel สินค้าขายดี 5 อันดับ",      type: "Carousel", camp: "แคมเปญยอดขาย",     w: 0.13, msg: 0.90, cvr: 0.95 },
+  { name: "ภาพเดี่ยวสินค้าใหม่",               type: "รูปภาพ",   camp: "แคมเปญข้อความ",    w: 0.11, msg: 0.85, cvr: 0.80 },
+  { name: "วิดีโอเบื้องหลังการผลิต",            type: "วิดีโอ",    camp: "แคมเปญรับรู้แบรนด์", w: 0.09, msg: 0.70, cvr: 0.75 },
+  { name: "ภาพคำถามที่พบบ่อย",                type: "รูปภาพ",   camp: "แคมเปญรับรู้แบรนด์", w: 0.06, msg: 1.05, cvr: 0.70 },
+  { name: "โพสต์กิจกรรมแจกของรางวัล",          type: "รูปภาพ",   camp: "แคมเปญข้อความ",    w: 0.05, msg: 1.40, cvr: 0.40 },
 ];
 
 /* กระจายยอดรวมตามน้ำหนัก ให้ผลรวมตรงกับยอดรวมพอดี */
@@ -844,7 +886,7 @@ function sampleData() {
     const revenue = distribute(day.revenue, wPur);
     SAMPLE_CONTENT.forEach((c, i) => {
       contentDaily.push({
-        date: day.date, name: c.name, type: c.type,
+        date: day.date, name: c.name, type: c.type, campaign: c.camp,
         spend: spend[i], impressions: impressions[i], reach: reach[i], clicks: clicks[i],
         conversations: conversations[i], connections: connections[i], purchases: purchases[i], revenue: revenue[i],
       });
@@ -933,7 +975,7 @@ async function loadFromMeta(acct, token) {
     "&fields=spend,impressions,reach,clicks,actions,action_values");
   const adRows = await fbFetchAll(base + "?" + common +
     "&time_range=" + range(AD_DAYS) + "&level=ad" +
-    "&fields=ad_name,spend,impressions,reach,clicks,actions,action_values");
+    "&fields=ad_name,campaign_name,spend,impressions,reach,clicks,actions,action_values");
 
   /* เติมวันที่ไม่มีข้อมูลด้วยศูนย์ ให้กราฟต่อเนื่อง */
   const byDate = new Map(accountRows.map(r => [r.date_start, mapInsightRow(r)]));
@@ -947,6 +989,7 @@ async function loadFromMeta(acct, token) {
   const contentDaily = adRows.map(r => ({
     ...mapInsightRow(r),
     name: r.ad_name || "(ไม่มีชื่อ)",
+    campaign: r.campaign_name || "",
     type: "",
   }));
 
@@ -988,7 +1031,8 @@ function hydrateRows(js) {
   });
   return {
     daily: js.daily.map(row),
-    contentDaily: (js.contentDaily || []).map(r => ({ ...row(r), name: r.name || "(ไม่มีชื่อ)", type: r.type || "" })),
+    contentDaily: (js.contentDaily || []).map(r =>
+      ({ ...row(r), name: r.name || "(ไม่มีชื่อ)", campaign: r.campaign || "", type: r.type || "" })),
   };
 }
 
@@ -1113,6 +1157,7 @@ function findCsvColumns(headers) {
       return i;
     })(),
     adName: idx(x => x.includes("ชื่อโฆษณา") || x.includes("ad name")),
+    campaign: idx(x => x.includes("ชื่อแคมเปญ") || x.includes("campaign name")),
     spend: idx(x => (x.includes("ใช้จ่าย") || x.includes("amount spent") || x === "spend") && noCost(x)),
     impressions: idx(x => (x.includes("การแสดงผล") || x.includes("impression")) && noCost(x)),
     reach: idx(x => (x.includes("การเข้าถึง") || x.includes("reach")) && noCost(x)),
@@ -1167,7 +1212,7 @@ function importCsvText(text) {
     if (!d) { d = { date, spend: 0, impressions: 0, reach: 0, clicks: 0, conversations: 0, connections: 0, purchases: 0, revenue: 0 }; dayMap.set(date, d); }
     for (const k of METRIC_FIELDS) d[k] += rec[k];
     const name = String(get(r, col.adName) || "").trim();
-    if (name) contentDaily.push({ ...rec, date, name, type: "" });
+    if (name) contentDaily.push({ ...rec, date, name, campaign: String(get(r, col.campaign) || "").trim(), type: "" });
   }
   if (!dayMap.size) throw new Error("อ่านวันที่ในไฟล์ไม่ได้เลย — เช็คว่ามีคอลัมน์วันและมีข้อมูลจริง");
 
@@ -1204,7 +1249,7 @@ function fmtBaht(n) { return "฿" + fmtNum(n); }
 function sum(rows, key) { return rows.reduce((s, r) => s + r[key], 0); }
 function currentRows() {
   const [a, b] = rangeBounds();
-  const rows = DATA.daily.filter(r => r.date >= a && r.date <= b);
+  const rows = baseDaily().filter(r => r.date >= a && r.date <= b);
   if (rows.length) return rows;
   /* ช่วงที่เลือกไม่ทับกับข้อมูลเลย — เติมแถวศูนย์ให้กราฟยังแสดงช่วงนั้นได้ */
   const out = [];
@@ -1218,9 +1263,10 @@ function currentRows() {
 function previousRows() {
   const rows = currentRows();
   if (!rows.length || rows.isEmptyRange) return [];
-  const i = DATA.daily.indexOf(rows[0]);
+  const all = baseDaily();
+  const i = all.indexOf(rows[0]);
   if (i <= 0) return [];
-  return DATA.daily.slice(Math.max(0, i - rows.length), i);
+  return all.slice(Math.max(0, i - rows.length), i);
 }
 
 function el(tag, attrs, text) {
@@ -1329,6 +1375,8 @@ function renderStats() {
     ] : []),
     ["ต้นทุนต่อออเดอร์", fB2(div(c("spend"), c("purchases"))),
       div(c("spend"), c("purchases")), div(p("spend"), p("purchases")), false],
+    ["มูลค่าเฉลี่ยต่อออเดอร์ (AOV)", Number.isFinite(div(c("revenue"), c("purchases"))) ? fmtBaht(div(c("revenue"), c("purchases"))) : "—",
+      div(c("revenue"), c("purchases")), div(p("revenue"), p("purchases")), true],
   ];
 
   const host = document.getElementById("statsGrid");
@@ -1604,6 +1652,7 @@ function contentItems() {
   const byName = new Map();
   for (const r of DATA.contentDaily) {
     if (r.date < rangeStart || r.date > rangeEnd) continue;
+    if (campaignSel !== "__all__" && (r.campaign || "") !== campaignSel) continue;
     let it = byName.get(r.name);
     if (!it) {
       it = { name: r.name, type: r.type, spend: 0, impressions: 0, reach: 0, clicks: 0,
@@ -1663,7 +1712,7 @@ function renderContent() {
   const trh = el("tr");
   const heads = ["คอนเท้นต์", "ประเภท", "แสดงผล", "เข้าถึง", "ความถี่", "คลิก", "CTR", "CPC (฿)",
     "ทักแชท", "฿/ทัก", ...(showConn ? ["เชื่อมต่อใหม่"] : []),
-    "ออเดอร์", "฿/ออเดอร์", "ค่าโฆษณา (฿)", "ยอดขาย (฿)", "ROAS"];
+    "ออเดอร์", "฿/ออเดอร์", "ค่าโฆษณา (฿)", "ยอดขาย (฿)", "AOV (฿)", "ROAS"];
   for (const h of heads) trh.append(el("th", null, h));
   const thead = el("thead"); thead.append(trh); table.append(thead);
   const tbody = el("tbody");
@@ -1684,6 +1733,7 @@ function renderContent() {
     tr.append(el("td", null, ratio(it.spend, it.purchases, 2)));
     tr.append(el("td", null, it.spend.toLocaleString("th-TH")));
     tr.append(el("td", null, it.revenue.toLocaleString("th-TH")));
+    tr.append(el("td", null, ratio(it.revenue, it.purchases, 0)));
     tr.append(el("td", null, ratio(it.revenue, it.spend, 2)));
     tbody.append(tr);
   }
@@ -1820,6 +1870,7 @@ function renderAll() {
   document.getElementById("pageFoot").hidden = DATA.source !== "sample";
   updateAcctSwitch();
   updateRangeBtn();
+  updateCampSelect();
   renderTiles();
   renderStats();
   renderLineChart();
@@ -1925,6 +1976,7 @@ function buildReport() {
   h += `<div class="rp-head"><div><h1>รายงานผลโฆษณา Facebook</h1>` +
     (brand ? `<div class="rp-brand">${rpEsc(brand)}</div>` : "") + `</div>` +
     `<div class="rp-sub">ช่วงข้อมูล: ${rpEsc(span)} (${rows.length} วัน)<br>` +
+    (campaignSel !== "__all__" ? `เฉพาะแคมเปญ: ${rpEsc(campaignSel)}<br>` : "") +
     `สร้างเมื่อ ${fmtFull.format(new Date())} · สกุลเงิน: บาท (THB)<br>แหล่งข้อมูล: Meta Ads Manager</div></div>`;
 
   const kpis = [
@@ -2001,7 +2053,7 @@ function buildReport() {
     const fx = v => Number.isFinite(v) ? v.toFixed(2) : "—";
     h += `<section class="rp-sec rp-flow"><h2>ผลลัพธ์รายคอนเท้นต์/โฆษณา</h2><table class="rp-wide"><thead><tr>` +
       ["คอนเท้นต์", "ค่าโฆษณา", "แสดงผล", "เข้าถึง", "ความถี่", "คลิก", "CTR", "CPC", "ทักแชท", "฿/ทัก",
-        ...(showConn ? ["เชื่อมต่อใหม่"] : []), "ออเดอร์", "฿/ออเดอร์", "ยอดขาย", "ROAS"]
+        ...(showConn ? ["เชื่อมต่อใหม่"] : []), "ออเดอร์", "฿/ออเดอร์", "ยอดขาย", "AOV", "ROAS"]
         .map(x => `<th>${x}</th>`).join("") + `</tr></thead><tbody>`;
     for (const it of top) {
       h += `<tr><td>${rpEsc(it.name)}</td><td>${rpN(it.spend)}</td><td>${rpN(it.impressions)}</td>` +
@@ -2011,7 +2063,8 @@ function buildReport() {
         `<td>${rpN(rpDiv(it.spend, it.conversations), 2)}</td>` +
         (showConn ? `<td>${rpN(it.connections)}</td>` : "") +
         `<td>${rpN(it.purchases)}</td><td>${rpN(rpDiv(it.spend, it.purchases), 2)}</td>` +
-        `<td>${rpN(it.revenue)}</td><td>${fx(rpDiv(it.revenue, it.spend))}</td></tr>`;
+        `<td>${rpN(it.revenue)}</td><td>${rpN(rpDiv(it.revenue, it.purchases))}</td>` +
+        `<td>${fx(rpDiv(it.revenue, it.spend))}</td></tr>`;
     }
     h += `<tr class="rp-tot"><td>รวม${items.length > top.length ? ` (แสดง ${top.length} จาก ${items.length})` : ""}</td>` +
       `<td>${rpN(t.spend)}</td><td>${rpN(t.impressions)}</td><td>${rpN(t.reach)}</td><td>${fx(freq)}</td>` +
@@ -2019,7 +2072,7 @@ function buildReport() {
       `<td>${rpN(cpc, 2)}</td><td>${rpN(t.conversations)}</td><td>${rpN(costMsg, 2)}</td>` +
       (showConn ? `<td>${rpN(t.connections)}</td>` : "") +
       `<td>${rpN(t.purchases)}</td><td>${rpN(costPur, 2)}</td>` +
-      `<td>${rpN(t.revenue)}</td><td>${fx(roas)}</td></tr>`;
+      `<td>${rpN(t.revenue)}</td><td>${rpN(aov)}</td><td>${fx(roas)}</td></tr>`;
     h += `</tbody></table>` +
       `<div class="rp-note">เข้าถึง/ความถี่ในตารางนี้รวมจากยอดรายวัน จึงเป็นค่าโดยประมาณ (คนเดิมที่เห็นโฆษณาข้ามวันถูกนับซ้ำ) — ` +
       `ตัวเลขทางการดูใน Ads Manager</div></section>`;
@@ -2155,7 +2208,8 @@ function buildReport() {
     plans.slice(0, 6).map(p => `<li>${p}</li>`).join("") + `</ol></div>`;
 
   h += `<div class="rp-note"><b>นิยามตัวชี้วัด:</b> ROAS = ยอดขาย ÷ ค่าโฆษณา · CTR = คลิก ÷ การแสดงผล · CPC = ค่าโฆษณา ÷ คลิก · ` +
-    `CPM = ค่าโฆษณา ÷ การแสดงผล × 1,000 · ต้นทุนต่อข้อความ = ค่าโฆษณา ÷ คนทักแชทใหม่ · อัตราปิดจากแชท = ออเดอร์ ÷ คนทักแชท<br>` +
+    `CPM = ค่าโฆษณา ÷ การแสดงผล × 1,000 · ต้นทุนต่อข้อความ = ค่าโฆษณา ÷ คนทักแชทใหม่ · อัตราปิดจากแชท = ออเดอร์ ÷ คนทักแชท · ` +
+    `AOV (มูลค่าเฉลี่ยต่อออเดอร์) = ยอดขาย ÷ ออเดอร์<br>` +
     `<b>หมายเหตุ:</b> ตัวเลขจาก Meta Ads Manager (Marketing API) — ข้อมูลนับถึงวันล่าสุดที่ Facebook สรุปยอดแล้ว (ปกติคือเมื่อวาน) ` +
     `ยอดขายนับจากคอนเวอร์ชั่นการซื้อที่ Facebook วัดได้ อาจต่ำกว่ายอดขายจริงที่ปิดในแชท</div>`;
   h += `</section>`;
@@ -2173,6 +2227,25 @@ document.getElementById("reportBtn").addEventListener("click", () => {
   window.addEventListener("afterprint", restore);
   window.print();
   setTimeout(restore, 2000);
+});
+
+/* ---- ตัวเลือกแคมเปญ: กรองทั้งหน้าตามชื่อแคมเปญ ---- */
+
+function updateCampSelect() {
+  const sel = document.getElementById("campSelect");
+  const names = [...new Set(DATA.contentDaily.map(r => r.campaign).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "th"));
+  if (!names.length) { sel.hidden = true; campaignSel = "__all__"; return; }
+  if (campaignSel !== "__all__" && !names.includes(campaignSel)) campaignSel = "__all__";
+  sel.hidden = false;
+  sel.replaceChildren(new Option("🎯 ทุกแคมเปญ (" + names.length + ")", "__all__"),
+    ...names.map(n => new Option("🎯 " + n, n)));
+  sel.value = campaignSel;
+}
+
+document.getElementById("campSelect").addEventListener("change", ev => {
+  campaignSel = ev.target.value;
+  renderAll();
 });
 
 /* ---- ตัวเลือกบัญชี: ทุกบัญชี / กลุ่ม / ติ๊กเลือกหลายบัญชี ---- */
