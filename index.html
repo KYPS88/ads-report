@@ -1938,28 +1938,84 @@ function buildReport() {
     h += `</div></section>`;
   }
 
-  /* ---- จุดคุ้มทุน + ข้อสังเกต ---- */
-  h += `<section class="rp-sec rp-break"><h2>ข้อสังเกตและแนวทางต่อไป</h2>`;
+  /* ---- จุดคุ้มทุน + คอนเท้นต์เด่น + อัตราปิดการขาย + ข้อสังเกต + แนวทาง ---- */
+  h += `<section class="rp-sec rp-flow rp-break"><h2>ข้อสังเกตและแนวทางต่อไป</h2>`;
   if (t.purchases > 0 && Number.isFinite(aov)) {
     const beOrders = t.spend / aov;
-    h += `<table style="margin-bottom:10px"><thead><tr><th>จุดคุ้มทุนของช่วงนี้</th><th>ต้องทำให้ได้</th><th>ตอนนี้ทำได้</th></tr></thead><tbody>` +
+    h += `<table style="margin-bottom:12px"><thead><tr><th>จุดคุ้มทุนของช่วงนี้</th><th>ต้องทำให้ได้</th><th>ตอนนี้ทำได้</th></tr></thead><tbody>` +
       `<tr><td>จำนวนออเดอร์ (งบ ${rpB(t.spend)} ÷ มูลค่าเฉลี่ย ${rpB(aov, 0)})</td><td>${rpN(beOrders, 1)} ออเดอร์</td><td>${rpN(t.purchases)} ออเดอร์</td></tr>` +
       `<tr><td>อัตราปิดการขายจากแชท</td><td>${rpPct(rpDiv(beOrders, t.conversations))}</td><td>${rpPct(closeRate)}</td></tr>` +
       `<tr><td>ต้นทุนต่อข้อความที่รับได้ (รายได้ต่อแชทปัจจุบัน)</td><td>≤ ${rpB(revPerMsg, 2)}</td><td>${rpB(costMsg, 2)}</td></tr>` +
       `</tbody></table>`;
   }
 
-  const boxes = [];
+  /* คอนเท้นต์เด่น: แชมป์แต่ละด้าน (มีเกณฑ์ขั้นต่ำกันตัวเลขจากข้อมูลจิ๋ว) */
   const bigItems = items.filter(i => i.spend >= Math.max(100, t.spend * 0.05));
+  const closeOf = i => rpDiv(i.purchases, i.conversations);
+  const msgCostOf = i => rpDiv(i.spend, i.conversations);
   const bestRoas = bigItems.filter(i => i.revenue > 0)
     .sort((a, b) => rpDiv(b.revenue, b.spend) - rpDiv(a.revenue, a.spend))[0];
-  if (bestRoas) boxes.push(["g", `<b>${rpEsc(bestRoas.name)}</b> คือตัวทำเงินของช่วงนี้ — ROAS ${rpDiv(bestRoas.revenue, bestRoas.spend).toFixed(2)} (ยอดขาย ${rpB(bestRoas.revenue)} จากงบ ${rpB(bestRoas.spend)}) เหมาะจะทดลองเพิ่มงบทีละประมาณ 20% แล้วดูว่าต้นทุนต่อผลลัพธ์ยังนิ่งไหม`]);
-  if (Number.isFinite(costMsg)) {
-    const worst = bigItems.filter(i => i.clicks >= 50 && Number.isFinite(rpDiv(i.spend, i.conversations)))
-      .sort((a, b) => rpDiv(b.spend, b.conversations) - rpDiv(a.spend, a.conversations))[0];
-    if (worst && rpDiv(worst.spend, worst.conversations) >= costMsg * 1.15) {
-      boxes.push(["w", `<b>${rpEsc(worst.name)}</b> ต้นทุนต่อข้อความ ${rpB(rpDiv(worst.spend, worst.conversations), 2)} สูงกว่าค่าเฉลี่ย (${rpB(costMsg, 2)}) เกิน 15% — ยังไม่ต้องปิด แต่ควรปรับครีเอทีฟ/CTA แล้วดูผลอีกรอบ`]);
+  const bestRevC = items.filter(i => i.revenue > 0)[0];
+  const bestMsgC = items.slice().sort((a, b) => b.conversations - a.conversations)[0];
+  const bestClose = items.filter(i => i.conversations >= 20 && i.purchases > 0)
+    .sort((a, b) => closeOf(b) - closeOf(a))[0];
+  const cheapMsg = bigItems.filter(i => i.conversations >= 10)
+    .sort((a, b) => msgCostOf(a) - msgCostOf(b))[0];
+
+  const champs = [];
+  if (bestRevC) champs.push(["ยอดขายสูงสุด", bestRevC.name,
+    `${rpB(bestRevC.revenue)} (ROAS ${rpDiv(bestRevC.revenue, bestRevC.spend).toFixed(2)})`]);
+  if (bestRoas && (!bestRevC || bestRoas.name !== bestRevC.name)) champs.push(["ROAS ดีที่สุด", bestRoas.name,
+    `${rpDiv(bestRoas.revenue, bestRoas.spend).toFixed(2)} (ยอดขาย ${rpB(bestRoas.revenue)} จากงบ ${rpB(bestRoas.spend)})`]);
+  if (bestMsgC && bestMsgC.conversations > 0) champs.push(["เรียกคนทักแชทเยอะสุด", bestMsgC.name,
+    `${rpN(bestMsgC.conversations)} คน (ต้นทุน ${rpB(msgCostOf(bestMsgC), 2)}/คน)`]);
+  if (cheapMsg) champs.push(["ต้นทุนต่อข้อความถูกสุด", cheapMsg.name,
+    `${rpB(msgCostOf(cheapMsg), 2)}/คน (เฉลี่ยรวม ${rpB(costMsg, 2)})`]);
+  if (bestClose) champs.push(["ปิดการขายเก่งสุด", bestClose.name,
+    `${rpPct(closeOf(bestClose))} (${rpN(bestClose.purchases)} ออเดอร์จากแชท ${rpN(bestClose.conversations)} ราย — เฉลี่ยรวม ${rpPct(closeRate)})`]);
+  if (champs.length) {
+    h += `<h2 style="margin-top:4px">🏆 คอนเท้นต์เด่นของช่วงนี้</h2>` +
+      `<table style="margin-bottom:12px"><thead><tr><th>ด้าน</th><th>คอนเท้นต์</th><th>ตัวเลข</th></tr></thead><tbody>` +
+      champs.map(([d, n, v]) => `<tr><td>${d}</td><td style="text-align:left">${rpEsc(n)}</td><td>${v}</td></tr>`).join("") +
+      `</tbody></table>`;
+  }
+
+  /* อัตราปิดการขายจากแชท รายคอนเท้นต์ เทียบค่าเฉลี่ยรวม */
+  const closable = items.filter(i => i.conversations >= 10)
+    .sort((a, b) => closeOf(b) - closeOf(a));
+  if (closable.length && Number.isFinite(closeRate)) {
+    h += `<h2>อัตราปิดการขายจากแชท รายคอนเท้นต์</h2>` +
+      `<table style="margin-bottom:12px"><thead><tr><th>คอนเท้นต์</th><th>ทักแชท</th><th>ออเดอร์</th><th>อัตราปิด</th><th>เทียบค่าเฉลี่ย (${rpPct(closeRate)})</th></tr></thead><tbody>`;
+    for (const it of closable.slice(0, 12)) {
+      const r = closeOf(it);
+      const diff = (r - closeRate) * 100;
+      const cmp = Math.abs(diff) < 1 ? "≈ เท่าค่าเฉลี่ย"
+        : diff > 0 ? `▲ สูงกว่า ${diff.toFixed(1)} จุด` : `▼ ต่ำกว่า ${Math.abs(diff).toFixed(1)} จุด`;
+      h += `<tr><td>${rpEsc(it.name)}</td><td>${rpN(it.conversations)}</td><td>${rpN(it.purchases)}</td>` +
+        `<td>${rpPct(r)}</td><td>${cmp}</td></tr>`;
     }
+    h += `</tbody></table>` +
+      `<div class="rp-note" style="margin:-6px 0 12px">นับเฉพาะคอนเท้นต์ที่มีคนทักแชทตั้งแต่ 10 รายขึ้นไป — ` +
+      `อัตราปิดขึ้นกับทั้งคุณภาพคนที่โฆษณาพามา และฝีมือการตอบแชท จึงควรดูคู่กับต้นทุนต่อข้อความเสมอ</div>`;
+  }
+
+  /* ข้อสังเกต */
+  h += `<h2>ข้อสังเกต</h2>`;
+  const boxes = [];
+  if (bestRoas) boxes.push(["g", `<b>${rpEsc(bestRoas.name)}</b> คือตัวทำเงินของช่วงนี้ — ROAS ${rpDiv(bestRoas.revenue, bestRoas.spend).toFixed(2)} (ยอดขาย ${rpB(bestRoas.revenue)} จากงบ ${rpB(bestRoas.spend)}) เหมาะจะทดลองเพิ่มงบทีละประมาณ 20% แล้วดูว่าต้นทุนต่อผลลัพธ์ยังนิ่งไหม`]);
+  if (bestClose && closeOf(bestClose) > closeRate * 1.15) {
+    boxes.push(["g", `แชทที่มาจาก <b>${rpEsc(bestClose.name)}</b> ปิดการขายได้ ${rpPct(closeOf(bestClose))} สูงกว่าค่าเฉลี่ยรวม (${rpPct(closeRate)}) ชัดเจน — แปลว่าคอนเท้นต์นี้ดึง "คนที่พร้อมซื้อ" เข้ามา ลองถอดสูตรว่าโปรโมชั่น/ข้อความในโฆษณาตัวนี้สัญญาอะไรไว้ แล้วใช้กับตัวอื่น`]);
+  }
+  if (Number.isFinite(costMsg)) {
+    const worst = bigItems.filter(i => i.clicks >= 50 && Number.isFinite(msgCostOf(i)))
+      .sort((a, b) => msgCostOf(b) - msgCostOf(a))[0];
+    if (worst && msgCostOf(worst) >= costMsg * 1.15) {
+      boxes.push(["w", `<b>${rpEsc(worst.name)}</b> ต้นทุนต่อข้อความ ${rpB(msgCostOf(worst), 2)} สูงกว่าค่าเฉลี่ย (${rpB(costMsg, 2)}) เกิน 15% — ยังไม่ต้องปิด แต่ควรปรับครีเอทีฟ/CTA แล้วดูผลอีกรอบ`]);
+    }
+  }
+  const lowClose = closable.filter(i => i.conversations >= 20 && closeOf(i) < closeRate * 0.7);
+  if (lowClose.length) {
+    boxes.push(["w", `แชทจาก <b>${lowClose.slice(0, 2).map(i => rpEsc(i.name)).join(", ")}</b> ปิดการขายได้ต่ำกว่าค่าเฉลี่ยชัดเจน (${lowClose.slice(0, 2).map(i => rpPct(closeOf(i))).join(", ")} เทียบเฉลี่ย ${rpPct(closeRate)}) — เช็ค 2 ทาง: โฆษณาสัญญาเกินจริงจนคนทักมาแล้วถอย หรือสคริปต์ตอบแชทช่วงนั้นมีปัญหา`]);
   }
   const noSale = items.filter(i => i.spend >= Math.max(100, t.spend * 0.05) && i.revenue === 0 && i.purchases === 0);
   if (noSale.length && t.revenue > 0) {
@@ -1968,7 +2024,22 @@ function buildReport() {
   if (t.purchases < 30) {
     boxes.push(["w", `ออเดอร์ทั้งช่วงมี ${rpN(t.purchases)} รายการ (&lt; 30) — ข้อมูลยังเล็กเกินจะตัดสินแพ้ชนะระหว่างคอนเท้นต์แบบชี้ขาด แนะนำเก็บข้อมูลต่อก่อนปิดตัวใด`]);
   }
-  h += boxes.slice(0, 4).map(([c, txt]) => `<div class="rp-box ${c}">${txt}</div>`).join("");
+  h += boxes.slice(0, 6).map(([c, txt]) => `<div class="rp-box ${c}">${txt}</div>`).join("");
+
+  /* แนวทางต่อไป */
+  const plans = [];
+  if (bestRoas) plans.push(`<b>ขยายตัวที่พิสูจน์แล้ว:</b> เพิ่มงบ ${rpEsc(bestRoas.name)} ทีละประมาณ 20% ทุก 3–4 วัน ตราบใดที่ ROAS ยังไม่ต่ำกว่า ${Math.max(1, rpDiv(bestRoas.revenue, bestRoas.spend) * 0.7).toFixed(2)}`);
+  if (bestRevC) plans.push(`<b>ทำคอนเท้นต์ใหม่จากสูตรที่ชนะ:</b> ถอดแนวของ ${rpEsc(bestRevC.name)} (มุมการเล่า/ข้อเสนอ/รูปแบบ) มาทำอีก 2–3 เวอร์ชัน แล้วปล่อยเทียบกันด้วยงบเท่าๆ กัน`);
+  if (bestClose && Number.isFinite(closeRate) && closeOf(bestClose) > closeRate)
+    plans.push(`<b>ยกระดับการปิดในแชท:</b> เป้าหมายคือดันอัตราปิดรวม (${rpPct(closeRate)}) เข้าใกล้ตัวท็อป ${rpPct(closeOf(bestClose))} — ทุก 1 จุดที่เพิ่มได้ ≈ ออเดอร์เพิ่ม ${rpN(t.conversations / 100, 1)} รายการโดยไม่ต้องจ่ายค่าโฆษณาเพิ่มเลย ลองรีวิวแชทที่ไม่ปิดว่าหลุดตรงไหน (ราคา? ตอบช้า? ข้อมูลไม่พอ?)`);
+  if (Number.isFinite(costMsg) && Number.isFinite(revPerMsg) && t.purchases > 0)
+    plans.push(`<b>ใช้เพดานต้นทุนเป็นเกณฑ์ตัดสิน:</b> ตอนนี้แชท 1 รายสร้างรายได้เฉลี่ย ${rpB(revPerMsg, 2)} — คอนเท้นต์ไหนต้นทุนต่อข้อความสูงกว่านี้ต่อเนื่อง = กำลังขาดทุน ให้ปรับหรือพัก`);
+  if (noSale.length && t.revenue > 0) plans.push(`<b>เก็บตกตัวที่ยังไม่ขาย:</b> ตรวจ ${noSale.slice(0, 2).map(i => rpEsc(i.name)).join(", ")} ว่าตั้งเป้าหมายแคมเปญถูกไหม และยอดที่ปิดในแชทถูกบันทึกเป็นการซื้อหรือเปล่า (ยอดแชทมักไม่ขึ้นเป็น Purchase ใน Facebook)`);
+  plans.push(t.purchases < 30
+    ? `<b>เก็บข้อมูลต่อ:</b> รออย่างน้อย ~30 ออเดอร์ (ตอนนี้ ${rpN(t.purchases)}) ก่อนตัดสินใจปิดคอนเท้นต์ตัวใดถาวร ระหว่างนี้ปรับได้แค่ระดับงบ/ครีเอทีฟ`
+    : `<b>ทบทวนรายสัปดาห์:</b> เปิดรายงานนี้ทุกสัปดาห์ เทียบ "เทียบช่วงก่อนหน้า" ใน 5 ตัวเลขบนสุด — ถ้า ROAS ลด 2 สัปดาห์ติด ให้กลับมาไล่ดูรายคอนเท้นต์ทันที`);
+  h += `<h2>แนวทางต่อไป</h2><div class="rp-lines"><ol>` +
+    plans.slice(0, 6).map(p => `<li>${p}</li>`).join("") + `</ol></div>`;
 
   h += `<div class="rp-note"><b>นิยามตัวชี้วัด:</b> ROAS = ยอดขาย ÷ ค่าโฆษณา · CTR = คลิก ÷ การแสดงผล · CPC = ค่าโฆษณา ÷ คลิก · ` +
     `CPM = ค่าโฆษณา ÷ การแสดงผล × 1,000 · ต้นทุนต่อข้อความ = ค่าโฆษณา ÷ คนทักแชทใหม่ · อัตราปิดจากแชท = ออเดอร์ ÷ คนทักแชท<br>` +
