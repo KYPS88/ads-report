@@ -484,7 +484,15 @@
         <button class="btn-primary acct-ok" id="acctOk">ตกลง</button>
       </div>
     </span>
-    <select class="funnel-select" id="campSelect" hidden aria-label="เลือกแคมเปญ" style="margin-left:10px; max-width:260px"></select>
+    <span class="acct-picker" id="campPicker" hidden>
+      <button class="acct-btn" id="campBtn" aria-expanded="false" aria-haspopup="true">🎯 แคมเปญ</button>
+      <div class="acct-menu" id="campMenu" hidden>
+        <div class="acct-quick-list" id="campQuick"></div>
+        <div class="acct-sep">เลือกเองหลายแคมเปญ</div>
+        <div class="acct-checks" id="campChecks"></div>
+        <button class="btn-primary acct-ok" id="campOk">ตกลง</button>
+      </div>
+    </span>
     <span class="spacer"></span>
     <button class="connect-btn" id="reportBtn">📄 ดาวน์โหลดรายงาน</button>
     <button class="connect-btn" id="connToggle" aria-expanded="false" aria-controls="connPanel">เชื่อมต่อ Meta API</button>
@@ -722,15 +730,16 @@ function hasConnections() {
   return !!DATA && (DATA.daily.some(r => r.connections > 0) || DATA.contentDaily.some(r => r.connections > 0));
 }
 
-/* ---- ฟิลเตอร์ระดับแคมเปญ: เลือกแล้วทั้งหน้าคิดเฉพาะโฆษณาในแคมเปญนั้น ---- */
+/* ---- ฟิลเตอร์ระดับแคมเปญ: เลือกแล้วทั้งหน้าคิดเฉพาะโฆษณาในแคมเปญที่ติ๊ก ---- */
 
-let campaignSel = "__all__";
+let campaignSel = null;  /* null = ทุกแคมเปญ, หรือ array ชื่อแคมเปญที่เลือก (หลายอันได้) */
 
 /* ยอดรายวันของแคมเปญที่เลือก สร้างจากแถวรายโฆษณา (เติมวันว่างด้วยศูนย์) */
 function buildCampaignDaily() {
+  const set = new Set(campaignSel);
   const m = new Map();
   for (const r of DATA.contentDaily) {
-    if ((r.campaign || "") !== campaignSel) continue;
+    if (!set.has(r.campaign || "")) continue;
     const k = r.date.getTime();
     let d = m.get(k);
     if (!d) {
@@ -756,9 +765,10 @@ function buildCampaignDaily() {
 /* แถวรายวันที่ใช้ทั้งหน้า — cache ไว้ให้ object เดิมคงที่ระหว่างการเรนเดอร์ */
 let _campCache = { data: null, sel: null, daily: null };
 function baseDaily() {
-  if (campaignSel === "__all__") return DATA.daily;
-  if (_campCache.data !== DATA || _campCache.sel !== campaignSel) {
-    _campCache = { data: DATA, sel: campaignSel, daily: buildCampaignDaily() };
+  if (!campaignSel) return DATA.daily;
+  const key = campaignSel.join("");
+  if (_campCache.data !== DATA || _campCache.sel !== key) {
+    _campCache = { data: DATA, sel: key, daily: buildCampaignDaily() };
   }
   return _campCache.daily;
 }
@@ -1652,7 +1662,7 @@ function contentItems() {
   const byName = new Map();
   for (const r of DATA.contentDaily) {
     if (r.date < rangeStart || r.date > rangeEnd) continue;
-    if (campaignSel !== "__all__" && (r.campaign || "") !== campaignSel) continue;
+    if (campaignSel && !campaignSel.includes(r.campaign || "")) continue;
     let it = byName.get(r.name);
     if (!it) {
       it = { name: r.name, type: r.type, spend: 0, impressions: 0, reach: 0, clicks: 0,
@@ -1976,7 +1986,8 @@ function buildReport() {
   h += `<div class="rp-head"><div><h1>รายงานผลโฆษณา Facebook</h1>` +
     (brand ? `<div class="rp-brand">${rpEsc(brand)}</div>` : "") + `</div>` +
     `<div class="rp-sub">ช่วงข้อมูล: ${rpEsc(span)} (${rows.length} วัน)<br>` +
-    (campaignSel !== "__all__" ? `เฉพาะแคมเปญ: ${rpEsc(campaignSel)}<br>` : "") +
+    (campaignSel ? `เฉพาะแคมเปญ: ${rpEsc(campaignSel.length <= 3 ? campaignSel.join(", ")
+      : campaignSel.slice(0, 2).join(", ") + " และอีก " + (campaignSel.length - 2) + " แคมเปญ")}<br>` : "") +
     `สร้างเมื่อ ${fmtFull.format(new Date())} · สกุลเงิน: บาท (THB)<br>แหล่งข้อมูล: Meta Ads Manager</div></div>`;
 
   const kpis = [
@@ -2229,23 +2240,78 @@ document.getElementById("reportBtn").addEventListener("click", () => {
   setTimeout(restore, 2000);
 });
 
-/* ---- ตัวเลือกแคมเปญ: กรองทั้งหน้าตามชื่อแคมเปญ ---- */
+/* ---- ตัวเลือกแคมเปญ: กล่องติ๊กเลือกหลายแคมเปญ (แบบเดียวกับตัวเลือกบัญชี) ---- */
 
-function updateCampSelect() {
-  const sel = document.getElementById("campSelect");
-  const names = [...new Set(DATA.contentDaily.map(r => r.campaign).filter(Boolean))]
+function campNames() {
+  return [...new Set(DATA.contentDaily.map(r => r.campaign).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, "th"));
-  if (!names.length) { sel.hidden = true; campaignSel = "__all__"; return; }
-  if (campaignSel !== "__all__" && !names.includes(campaignSel)) campaignSel = "__all__";
-  sel.hidden = false;
-  sel.replaceChildren(new Option("🎯 ทุกแคมเปญ (" + names.length + ")", "__all__"),
-    ...names.map(n => new Option("🎯 " + n, n)));
-  sel.value = campaignSel;
 }
 
-document.getElementById("campSelect").addEventListener("change", ev => {
-  campaignSel = ev.target.value;
+function campBtnLabel(names) {
+  if (!campaignSel) return "🎯 ทุกแคมเปญ (" + names.length + ")";
+  if (campaignSel.length === 1) return "🎯 " + campaignSel[0];
+  return "🎯 " + campaignSel.length + " แคมเปญ: " + campaignSel[0] + " +" + (campaignSel.length - 1);
+}
+
+function updateCampSelect() {
+  const wrap = document.getElementById("campPicker");
+  const names = campNames();
+  if (!names.length) { wrap.hidden = true; campaignSel = null; return; }
+  if (campaignSel) {
+    campaignSel = campaignSel.filter(n => names.includes(n));
+    if (!campaignSel.length || campaignSel.length >= names.length) campaignSel = null;
+  }
+  wrap.hidden = false;
+  document.getElementById("campBtn").textContent = campBtnLabel(names);
+  buildCampMenu(names);
+}
+
+function buildCampMenu(names) {
+  const quick = document.getElementById("campQuick");
+  quick.replaceChildren();
+  const allBtn = el("button", { class: "acct-quick", type: "button" }, "🎯 ทุกแคมเปญ (" + names.length + ")");
+  if (!campaignSel) allBtn.classList.add("q-active");
+  allBtn.addEventListener("click", () => { commitCampaigns(null); });
+  quick.append(allBtn);
+
+  const checks = document.getElementById("campChecks");
+  checks.replaceChildren();
+  for (const n of names) {
+    const lb = el("label");
+    const cb = el("input", { type: "checkbox" });
+    cb.checked = !campaignSel || campaignSel.includes(n);
+    cb.dataset.name = n;
+    lb.append(cb, document.createTextNode(n));
+    checks.append(lb);
+  }
+}
+
+function commitCampaigns(sel) {
+  campaignSel = sel;
+  closeCampMenu();
   renderAll();
+}
+
+function closeCampMenu() {
+  document.getElementById("campMenu").hidden = true;
+  document.getElementById("campBtn").setAttribute("aria-expanded", "false");
+}
+
+document.getElementById("campBtn").addEventListener("click", () => {
+  const menu = document.getElementById("campMenu");
+  menu.hidden = !menu.hidden;
+  document.getElementById("campBtn").setAttribute("aria-expanded", String(!menu.hidden));
+  if (!menu.hidden) buildCampMenu(campNames());
+});
+document.getElementById("campOk").addEventListener("click", () => {
+  const names = campNames();
+  const sel = [...document.querySelectorAll("#campChecks input:checked")].map(cb => cb.dataset.name);
+  if (!sel.length) { closeCampMenu(); return; }
+  commitCampaigns(sel.length >= names.length ? null : sel);
+});
+document.addEventListener("pointerdown", ev => {
+  const picker = document.getElementById("campPicker");
+  if (!picker.hidden && !picker.contains(ev.target)) closeCampMenu();
 });
 
 /* ---- ตัวเลือกบัญชี: ทุกบัญชี / กลุ่ม / ติ๊กเลือกหลายบัญชี ---- */
