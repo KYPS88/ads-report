@@ -332,9 +332,10 @@
   }
 
   .msg-mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
-  .mini { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  .mini { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; min-width: 0; }
   .mini .m-label { font-size: 12px; color: var(--ink-2); }
   .mini .m-value { font-size: 20px; font-weight: 600; }
+  .mini .m-delta { font-size: 11.5px; color: var(--muted); }
 
   /* ---- login overlay ---- */
   .login-overlay {
@@ -551,6 +552,14 @@
   </section>
 
   <section class="tiles" id="tiles" aria-label="ตัวเลขสรุป"></section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>ตัวชี้วัดโฆษณา</h2>
+      <span class="desc">คำนวณจากบัญชีและช่วงเวลาที่เลือก — % คือเทียบช่วงก่อนหน้า</span>
+    </div>
+    <div class="msg-mini" id="statsGrid"></div>
+  </section>
 
   <section class="card">
     <div class="card-head">
@@ -1277,6 +1286,62 @@ function renderTiles() {
   }
 }
 
+/* ---------------- แถวตัวชี้วัดโฆษณา (ชุดเดียวกับ Ads Manager) ---------------- */
+
+/* เดลต้าแบบย่อสำหรับการ์ดเล็ก — ไม่มีข้อความต่อท้าย */
+function miniDelta(cur, prev, upIsGood) {
+  const cv = Number.isFinite(cur) ? cur : 0;
+  const pv = Number.isFinite(prev) ? prev : 0;
+  if (pv <= 0) return el("span", { class: "d-flat" }, "—");
+  const pct = (cv - pv) / pv * 100;
+  const cls = Math.abs(pct) < 0.05 ? "d-flat" : (pct > 0) === upIsGood ? "d-up" : "d-down";
+  const arrow = Math.abs(pct) < 0.05 ? "" : pct > 0 ? "▲ " : "▼ ";
+  return el("span", { class: cls }, arrow + Math.abs(pct).toFixed(1) + "%");
+}
+
+function renderStats() {
+  const cur = currentRows(), prev = previousRows();
+  const c = k => sum(cur, k), p = k => sum(prev, k);
+  const div = (a, b) => b > 0 ? a / b : NaN;
+  const fB2 = n => Number.isFinite(n) ? "฿" + n.toFixed(2) : "—";
+  const fP2 = n => Number.isFinite(n) ? (n * 100).toFixed(2) + "%" : "—";
+  const f2  = n => Number.isFinite(n) ? n.toFixed(2) : "—";
+
+  /* [ป้าย, ค่าโชว์, ค่าปัจจุบัน, ค่าช่วงก่อน, ขึ้น=ดี] */
+  const stats = [
+    ["การแสดงผล (Impressions)", fmtNum(c("impressions")), c("impressions"), p("impressions"), true],
+    ["การเข้าถึง (Reach)", fmtNum(c("reach")), c("reach"), p("reach"), true],
+    ["ความถี่ (Frequency)", f2(div(c("impressions"), c("reach"))),
+      div(c("impressions"), c("reach")), div(p("impressions"), p("reach")), false],
+    ["คลิกลิงก์", fmtNum(c("clicks")), c("clicks"), p("clicks"), true],
+    ["CTR", fP2(div(c("clicks"), c("impressions"))),
+      div(c("clicks"), c("impressions")), div(p("clicks"), p("impressions")), true],
+    ["CPC (ต้นทุนต่อคลิก)", fB2(div(c("spend"), c("clicks"))),
+      div(c("spend"), c("clicks")), div(p("spend"), p("clicks")), false],
+    ["CPM (ต่อพันการแสดงผล)", fB2(div(c("spend"), c("impressions")) * 1000),
+      div(c("spend"), c("impressions")), div(p("spend"), p("impressions")), false],
+    ["ต้นทุนต่อข้อความ", fB2(div(c("spend"), c("conversations"))),
+      div(c("spend"), c("conversations")), div(p("spend"), p("conversations")), false],
+    ...(hasConnections() ? [
+      ["เชื่อมต่อผ่านข้อความใหม่", fmtNum(c("connections")), c("connections"), p("connections"), true],
+      ["ต้นทุนต่อการเชื่อมต่อใหม่", fB2(div(c("spend"), c("connections"))),
+        div(c("spend"), c("connections")), div(p("spend"), p("connections")), false],
+    ] : []),
+    ["ต้นทุนต่อออเดอร์", fB2(div(c("spend"), c("purchases"))),
+      div(c("spend"), c("purchases")), div(p("spend"), p("purchases")), false],
+  ];
+
+  const host = document.getElementById("statsGrid");
+  host.replaceChildren();
+  for (const [label, value, cv, pv, upGood] of stats) {
+    const m = el("div", { class: "mini" });
+    const d = el("div", { class: "m-delta" });
+    d.append(miniDelta(cv, pv, upGood));
+    m.append(el("div", { class: "m-label" }, label), el("div", { class: "m-value" }, value), d);
+    host.append(m);
+  }
+}
+
 /* ---------------- line chart: ยอดขาย vs ค่าโฆษณา ---------------- */
 
 const SALES_SERIES = [
@@ -1756,6 +1821,7 @@ function renderAll() {
   updateAcctSwitch();
   updateRangeBtn();
   renderTiles();
+  renderStats();
   renderLineChart();
   renderMsgChart();
   renderFunnel();
