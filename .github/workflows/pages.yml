@@ -52,6 +52,7 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html _site/
+          cp privacy.html _site/
           if [ -f data.enc.json ]; then cp data.enc.json _site/; fi
           if [ -f data.json ]; then cp data.json _site/; fi
 
