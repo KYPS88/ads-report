@@ -43,7 +43,11 @@ jobs:
           DASHBOARD_USERS: ${{ secrets.DASHBOARD_USERS }}
         run: |
           if [ -n "$META_ACCESS_TOKEN" ] && [ -n "$META_AD_ACCOUNT_IDS" ]; then
-            node scripts/fetch-data.mjs
+            if ! node scripts/fetch-data.mjs; then
+              echo "::warning::ดึงข้อมูลจาก Meta ไม่สำเร็จ (token หมดอายุ?) — ใช้ข้อมูลชุดล่าสุดจากเว็บแทน แล้ว deploy ต่อ"
+              curl -fsSL https://kyps88.github.io/ads-report/data.json -o data.json || true
+              curl -fsSL https://kyps88.github.io/ads-report/data.enc.json -o data.enc.json || true
+            fi
           else
             echo "ยังไม่ได้ตั้ง secrets META_ACCESS_TOKEN / META_AD_ACCOUNT_IDS — deploy ด้วยข้อมูลตัวอย่าง"
           fi
